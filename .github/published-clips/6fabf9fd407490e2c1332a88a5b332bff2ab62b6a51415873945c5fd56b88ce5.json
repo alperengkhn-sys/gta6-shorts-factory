@@ -1,0 +1,44 @@
+{
+  "source_url": "https://www.twitch.tv/xqc/clip/KathishVivaciousBadgerEleGiggle-EFtXHIk7I9GBwi-O",
+  "video_url": "https://www.youtube.com/watch?v=m1aAP82xYmg",
+  "title": "GTA 6: XQC Camera Roll | VI RUSH #Shorts",
+  "status": "uploaded_public",
+  "content_fingerprint": {
+    "version": "vertical-dhash-v1",
+    "duration_seconds": 45.617,
+    "interval_seconds": 2.0,
+    "frame_hashes": [
+      "1083061f0f0d0f9e",
+      "a0a5382107ab230c",
+      "59d8f31610202524",
+      "cdc9fd06689b2a89",
+      "000000000000002f",
+      "2f92fc8999316171",
+      "2f92fd999931714c",
+      "2f98f9899b327070",
+      "2f98f99b9a337270",
+      "2f98f88a9b337170",
+      "2f98fd9b9a317070",
+      "2f98fd9a99317070",
+      "0f9af98999307070",
+      "0f98f98899307070",
+      "0f98f89898317032",
+      "0f98fd8898307070",
+      "0f9af88999317070",
+      "0f98fc8999317070",
+      "0f98f88a9a337131",
+      "830d9e7c54dcc8e8"
+    ]
+  },
+  "visual_quality_review": {
+    "samples": 10,
+    "sharpness_median": 185.98,
+    "blur_rejected": false,
+    "facecam_detected": false,
+    "facecam_corner": null,
+    "facecam_sample_hits": 0,
+    "facecam_required_hits": 4,
+    "facecam_detection": "opencv-haar-persistent-edge-region",
+    "inspected_aspect_ratio": "9:16 centered crop"
+  }
+}
