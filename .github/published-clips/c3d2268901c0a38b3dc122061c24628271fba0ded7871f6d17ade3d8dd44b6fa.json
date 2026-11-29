@@ -1,0 +1,44 @@
+{
+  "source_url": "https://www.twitch.tv/ohnepixel/clip/RacyTawdryDadShadyLulu-PAP7IktJR8AUmy8B",
+  "video_url": "https://www.youtube.com/watch?v=w_nPSv5wTKA",
+  "title": "GTA 6: AYOOOOO | VI RUSH #Shorts",
+  "status": "uploaded_public",
+  "content_fingerprint": {
+    "version": "vertical-dhash-v1",
+    "duration_seconds": 45.85,
+    "interval_seconds": 2.0,
+    "frame_hashes": [
+      "d2d2d272b919f311",
+      "9094940026b3b203",
+      "a0a0a4a4f272e663",
+      "00000109c1c0c0c0",
+      "80e0c4080010a830",
+      "efedf5b7375f6fa7",
+      "00c9c9c92c1f0601",
+      "c286e25241c28080",
+      "1f9b8d868304800c",
+      "00008606c7c787ee",
+      "1f1f1f1f1b1f1f1f",
+      "0f0f0f0b233b3373",
+      "f7d7d7cecfda6187",
+      "7fe7e7e765514f43",
+      "ffe7e7e645d54d73",
+      "ffef8fcc9aabbe46",
+      "29121ea004010113",
+      "0000060e0d1d1c7d",
+      "78505cc289c0c0e1",
+      "f5f57fbfb686e797"
+    ]
+  },
+  "visual_quality_review": {
+    "samples": 10,
+    "sharpness_median": 132.53,
+    "blur_rejected": false,
+    "facecam_detected": false,
+    "facecam_corner": null,
+    "facecam_sample_hits": 0,
+    "facecam_required_hits": 4,
+    "facecam_detection": "opencv-haar-persistent-edge-region",
+    "inspected_aspect_ratio": "9:16 centered crop"
+  }
+}
