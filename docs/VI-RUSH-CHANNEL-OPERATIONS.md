@@ -4,6 +4,8 @@ Bu belge, otomatik fabrikanın teknik kapılarını ve YouTube kanalındaki 53 m
 
 ## 1. Yayın öncesi zorunlu eleme
 
+The channel owner has approved automatic public publishing. The account `Yugi2x` / broadcaster ID `936171791`, associated with the 28 November 2026 removal incident, is permanently excluded from the automatic publishing candidate pool. Generic and spoiler/leak/film/TV/cutscene source-title signals are rejected. This is a risk-reduction policy, not a guarantee that Content ID or a future rights-holder takedown cannot occur; streamer clips can contain third-party material that is not identifiable from Twitch metadata.
+
 **Temporary safety pause (30 November 2026):** public YouTube uploads are disabled in Worker configuration after a valid copyright-takedown warning was shown in YouTube Studio. A Twitch channel permission record or downloadable clip URL does not prove that every frame/audio segment inside the clip belongs to that streamer. Do not re-enable automatic uploads until the exact source footage, creator reuse permission, Rockstar/Take-Two rights basis and all third-party audio/music are documented for each source. The Worker also rejects generic source titles such as `w`, `fight` and `shootout`; these cannot support a truthful, differentiated SEO package.
 
 Her Twitch kaynağı aşağıdaki sırayla kontrol edilir:
