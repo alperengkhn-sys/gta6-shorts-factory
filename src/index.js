@@ -11,14 +11,14 @@ import {
   batchCompletionStatus
 } from "./render-batch-policy.mjs";
 
-const VERSION = "GTA6-FACTORY-6.8-DAILY-LOW-READ";
+const VERSION = "GTA6-FACTORY-6.9-RIGHTS-PAUSED-SEO-GATE";
 // Production is started only by the once-daily Worker cron.
 const MIN_AUTOMATIC_PUBLISHES_PER_CYCLE = MIN_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_RENDERS_PER_CYCLE = MAX_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_ATTEMPTS_PER_CYCLE = MAX_BATCH_ATTEMPTS;
 
 const HTML = String.raw`<!doctype html>
-<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GTA6 Shorts Factory 6.8</title>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GTA6 Shorts Factory 6.9</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b0d12;color:#e8eaf0;font:14px Arial}main{max-width:1150px;margin:30px auto;padding:0 16px}h1{font-size:27px}h2{font-size:18px;margin-top:25px}.panel{background:#141923;border:1px solid #293243;border-radius:12px;padding:18px;margin:14px 0}.muted{color:#9299a8}button{background:#8b5cf6;color:white;border:0;padding:11px 15px;border-radius:7px;cursor:pointer;margin:4px;font-weight:bold}.secondary{background:#30394a}input{background:#0d1119;border:1px solid #343d4d;color:white;padding:11px;border-radius:7px;width:100%;margin:7px 0}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.stat{background:#0e131d;padding:15px;border-radius:9px}.stat strong{display:block;font-size:26px;margin-top:8px}.notice{background:#202b3a;padding:12px;border-radius:8px;margin-top:12px;white-space:pre-wrap}.hidden{display:none}.status-ok{color:#86efac;font-weight:bold}.status-warn{color:#facc15;font-weight:bold}.status-bad{color:#f87171;font-weight:bold}.mini{font-size:12px;color:#9aa3b2}.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid #293140;vertical-align:top}th{color:#aeb8ca}textarea{width:100%;min-height:300px;background:#0d1119;color:white;border:1px solid #343d4d;padding:10px;border-radius:7px;line-height:1.5}a{color:#b69aff}.detail-box{background:#0e131d;border:1px solid #30394a;border-radius:9px;padding:15px;margin-top:12px}.detail-box h3{margin-top:0}.view-button{background:#30394a}.button-link{display:inline-block;background:#166534;color:white;text-decoration:none;padding:8px 11px;border-radius:7px;font-weight:600;font-size:13px}.draft-select{width:18px;height:18px;accent-color:#8b5cf6}
 </style></head><body><main>
@@ -27,7 +27,7 @@ const HTML = String.raw`<!doctype html>
 <div id="app" class="hidden">
 <section class="panel" id="quickClipPanel" style="border:2px solid #16a34a;background:#102019;padding:22px"><h2 style="margin-top:0">TWITCH KLİBİNİ FABRİKAYA GÖNDER</h2><p class="muted">Fabrika GTA VI kliplerini Twitch'te otomatik keşfeder, herkese açık klipleri indirir, 9:16 Shorts'a dönüştürür ve YouTube kanalına public olarak yükler. Aynı klip ikinci kez yayınlanmaz.</p><input id="quickClipUrl" type="url" placeholder="https://www.twitch.tv/.../clip/..."><button id="quickClipProduce" style="width:100%;padding:15px;font-size:15px;background:#16a34a">FABRİKAYA GÖNDER VE YAYINLA</button><div id="quickClipResult" class="notice hidden"></div></section>
 
-<section class="panel"><div class="stats"><div class="stat">Twitch kaynakları<strong id="sources">0</strong></div><div class="stat">Üretim kuyruğu<strong id="queued">0</strong></div><div class="stat">Hazırlanan Shorts<strong id="drafts">0</strong></div><div class="stat">YouTube yayınları<strong id="published">0</strong></div></div><p class="muted">Otomatik Twitch keşfi → MP4 render → İngilizce SEO → YouTube public upload.</p><button id="refresh" class="secondary">Paneli yenile</button><button id="discover">GTA VI Twitch keşfini başlat</button><button id="prepare">PAKETLERİ OLUŞTUR / GÜNCELLE</button><button id="logout" class="secondary">Çıkış</button><div id="msg" class="notice hidden"></div></section>
+<section class="panel"><div class="stats"><div class="stat">Twitch kaynakları<strong id="sources">0</strong></div><div class="stat">Üretim kuyruğu<strong id="queued">0</strong></div><div class="stat">Hazırlanan Shorts<strong id="drafts">0</strong></div><div class="stat">YouTube yayınları<strong id="published">0</strong></div></div><p class="muted">PUBLIC YOUTUBE YÜKLEMELERİ TELİF İNCELEMESİ NEDENİYLE DURDURULDU. Kaynak görüntüsü, yayıncı, oyun ve ses hakları tek tek doğrulanmadan yeniden açılmayacak.</p><button id="refresh" class="secondary">Paneli yenile</button><button id="discover">GTA VI Twitch keşfini başlat</button><button id="prepare">PAKETLERİ OLUŞTUR / GÜNCELLE</button><button id="logout" class="secondary">Çıkış</button><div id="msg" class="notice hidden"></div></section>
 <section class="panel"><h2>Bulut bağlantıları</h2><div id="systemStatus" class="notice">Bağlantılar kontrol ediliyor...</div><p class="muted">Gizli anahtarların değerleri gösterilmez; yalnızca yapılandırılmış olup olmadıkları kontrol edilir.</p></section>
 <section class="panel" id="twitchAccountPanel">
 <h2>Herkese açık Twitch klipleri</h2>
