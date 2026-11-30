@@ -35,7 +35,7 @@ const HTML = String.raw`<!doctype html>
 <button type="button" id="twitchConnectBtn" style="display:none" aria-hidden="true">Optional Twitch API connection</button>
 <p class="muted">Öncelik, Twitch GTA VI kliplerindeki yayıncıların herkese açık biyografilerinde kadın içerik üreticisi olduklarını açıkça belirtmelerine göre verilir. Profilinde bunu belirtmeyen yayıncılar genel klip havuzunda kalır; isim veya görselden cinsiyet tahmin edilmez. Resmî MP4 adresi yoksa yalnızca herkese açık klip sayfası yedek indirmeyle denenir. Gizli/aboneye özel klipler kullanılmaz.</p>
 </section>
-<section class="panel"><h2>Twitch kaynak alma</h2><p class="muted">Twitch'in gerçek GTA VI kategori klip akışı sayfalı taranır. Biyografisinde kadın yayıncı/üretici olduğunu açıkça belirten kanallar öncelik alır; diğer doğrulanmış GTA VI kanalları da havuzda kalır. Yalnızca varlığı ve kategori bilgisi Twitch API ile doğrulanan 25–175 saniyelik klipler kuyruğa girer. Resmî MP4 adresi yoksa herkese açık klip sayfası yedek indirmeyle denenir. Üç saatlik otomatik üretim döngüsü devam eder.</p></section>
+<section class="panel"><h2>Twitch kaynak alma</h2><p class="muted">Twitch'in gerçek GTA VI kategori klip akışı sayfalı taranır. Biyografisinde kadın yayıncı/üretici olduğunu açıkça belirten kanallar öncelik alır; diğer doğrulanmış GTA VI kanalları da havuzda kalır. Yalnızca varlığı ve kategori bilgisi Twitch API ile doğrulanan 25–175 saniyelik klipler kuyruğa girer. Resmî MP4 adresi yoksa herkese açık klip sayfası yedek indirmeyle denenir. Otomatik keşif ve yayın günde bir kez, Türkiye saatiyle 07:00'de çalışır. Panelden manuel keşif en fazla 12 saatte bir başlatılabilir.</p></section>
 
 <section class="panel"><h2>Manuel kaynak ekle</h2><input id="url" placeholder="Klip URL"><input id="creator" placeholder="Yayıncı adı"><input id="title" placeholder="Klip başlığı"><button id="add">Kaynak ekle</button></section>
 <section class="panel"><h2>Kaynaklar</h2><div class="wrap"><table><thead><tr><th>Yayıncı / Klip</th><th>Puan</th><th>Medya analizi</th><th>GTA VI durumu</th><th>Kaynak</th></tr></thead><tbody id="sourceRows"></tbody></table></div></section>
@@ -150,7 +150,7 @@ window.addEventListener("message",async event=>{
 });
 $("refresh").onclick=async()=>{await refresh();showMsg("Panel yenilendi.")};
 $("logout").onclick=async()=>{await api("/api/logout",{});location.reload()};
-$("discover").onclick=async()=>{showMsg("GTA VI Twitch keşfi çalışıyor...");try{const r=await api("/api/discover",{});showMsg("GTA VI keşfi tamamlandı"+"\nYayıncı: "+r.creators+"\nAlınan klip: "+r.clips+"\nYeni kaynak: "+r.saved+"\nTekrar kayıt: "+r.duplicates+"\nAlakasız klip atlandı: "+r.filtered+"\nOyun kategorisi: "+(r.game_id?"Doğrulandı":"Başlık filtresi kullanıldı"));await refresh()}catch(e){showMsg(e.message)}};
+$("discover").onclick=async()=>{showMsg("GTA VI Twitch keşfi çalışıyor...");try{const r=await api("/api/discover",{});if(r.rate_limited){showMsg(r.message+"\nSon keşif: "+(r.last_discovery_at||"-")+"\nTekrar izin: "+(r.next_allowed_at||"-"));return;}showMsg("GTA VI keşfi tamamlandı"+"\nYayıncı: "+r.creators+"\nAlınan klip: "+r.clips+"\nYeni kaynak: "+r.saved+"\nTekrar kayıt: "+r.duplicates+"\nAlakasız klip atlandı: "+r.filtered+"\nOyun kategorisi: "+(r.game_id?"Doğrulandı":"Başlık filtresi kullanıldı"));await refresh()}catch(e){showMsg(e.message)}};
 $("prepare").onclick=async()=>{showMsg("Paketler oluşturuluyor ve mevcut paketler güncelleniyor...");try{const r=await api("/api/prepare",{});showMsg("ÜRETİM HAZIRLIĞI TAMAMLANDI"+"\nKontrol edilen: "+r.checked+"\nYeni paket: "+r.created+"\nGüncellenen paket: "+r.updated+"\nÖnceden mevcut: "+r.existing+"\nAlakasız kaynak atlandı: "+r.skipped_irrelevant+"\nKuyruktaki toplam: "+r.total);await refresh()}catch(e){showMsg(e.message)}};
 $("quickClipProduce").onclick=async()=>{const b=$("quickClipProduce"),out=$("quickClipResult"),url=$("quickClipUrl").value.trim();if(!url){out.textContent="Paste a public Twitch clip URL first.";out.classList.remove("hidden");return;}b.disabled=true;b.textContent="SENDING TO FACTORY...";out.textContent="Checking GTA VI category and public Twitch clip availability...";out.classList.remove("hidden");try{const r=await api("/api/source/quick",{url});out.textContent="Factory job started. Job: "+r.job_id+" · Status: "+r.status+". MP4, ZIP and public YouTube link will appear in the dashboard when finished.";showMsg("Clip sent to the factory.");$("quickClipUrl").value="";await refresh()}catch(e){out.textContent=e.message;showMsg(e.message)}finally{b.disabled=false;b.textContent="SEND TO FACTORY & PUBLISH"}};
 $("add").onclick=async()=>{try{await api("/api/source/manual",{url:$("url").value,creator:$("creator").value,title:$("title").value});$("url").value="";$("creator").value="";$("title").value="";showMsg("Kaynak eklendi.");await refresh()}catch(e){showMsg(e.message)}};
@@ -213,6 +213,7 @@ async function ensureTwitchSchema(db){
  ]);
 }
 async function ensureSchema(db){
+  await db.prepare(`CREATE TABLE IF NOT EXISTS factory_runtime_state (state_key TEXT PRIMARY KEY,state_value TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
  await db.prepare(`CREATE TABLE IF NOT EXISTS clip_analysis (source_id TEXT PRIMARY KEY,score INTEGER NOT NULL,relevance_score INTEGER NOT NULL,hook_score INTEGER NOT NULL,format_score INTEGER NOT NULL,score_reason TEXT,analyzed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
  for(const [c,d] of [["media_duration","REAL"],["media_quality_score","INTEGER"],["scene_change_count","INTEGER"],["mean_volume_db","REAL"],["source_width","INTEGER"],["source_height","INTEGER"],["source_fps","REAL"],["source_has_audio","INTEGER"],["silence_ratio","REAL"],["media_usable","INTEGER"],["media_analysis_json","TEXT"],["media_analyzed_at","TEXT"]])await ensureColumn(db,"clip_analysis",c,d);
  await db.prepare(`CREATE TABLE IF NOT EXISTS shorts_drafts (id TEXT PRIMARY KEY,source_id TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'draft',title TEXT,script TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
@@ -908,6 +909,7 @@ async function runScheduled(env,event){
   if(!env.DB)throw new Error("D1 binding missing");
   await ensureSchema(env.DB);
   await ensureTwitchSchema(env.DB);
+  await env.DB.prepare("INSERT INTO factory_runtime_state(state_key,state_value,updated_at) VALUES('discovery_last_started','scheduled',CURRENT_TIMESTAMP) ON CONFLICT(state_key) DO UPDATE SET state_value='scheduled',updated_at=CURRENT_TIMESTAMP").run();
   let discovery;
   try{discovery=await discover(env.DB,env);}catch(error){discovery={error:String(error&&error.message||error).slice(0,500)};}
   // Discovery already stores clip ID, GTA VI category and duration. The renderer
@@ -1029,7 +1031,19 @@ if(path==="/api/permissions/revoke"&&method==="POST"){
  await env.DB.prepare("UPDATE creator_usage_permissions SET permission_status='revoked',youtube_allowed=0,updated_at=CURRENT_TIMESTAMP WHERE broadcaster_id=?").bind(id).run();
  return json({ok:true,permission_status:"revoked"});
 }
-if(path==="/api/discover"&&method==="POST"){await ensureSchema(env.DB);await ensureTwitchSchema(env.DB);return json(await discover(env.DB,env));}
+if(path==="/api/discover"&&method==="POST"){
+  await ensureSchema(env.DB);await ensureTwitchSchema(env.DB);
+  const claim=await env.DB.prepare(`INSERT INTO factory_runtime_state(state_key,state_value,updated_at) VALUES('discovery_last_started','manual',CURRENT_TIMESTAMP)
+   ON CONFLICT(state_key) DO UPDATE SET state_value='manual',updated_at=CURRENT_TIMESTAMP
+   WHERE datetime(factory_runtime_state.updated_at)<=datetime('now','-12 hours')
+   RETURNING updated_at`).first();
+  if(!claim){
+   const last=await env.DB.prepare("SELECT updated_at FROM factory_runtime_state WHERE state_key='discovery_last_started'").first();
+   const nextAt=last?.updated_at?new Date(Date.parse(last.updated_at.replace(" ","T")+"Z")+12*60*60*1000).toISOString():null;
+   return json({rate_limited:true,last_discovery_at:last?.updated_at||null,next_allowed_at:nextAt,message:"Keşif son 12 saat içinde zaten çalıştı; D1 kotasını korumak için yeniden başlatılmadı."});
+  }
+  return json(await discover(env.DB,env));
+}
 
 if(path==="/api/prepare"&&method==="POST"){await ensureSchema(env.DB);const prepared=await prepareAll(env.DB);const rendering=await dispatchQueuedRenders(env.DB,env,10,true);return json({...prepared,rendering});}
 if(path==="/api/render/dispatch"&&method==="POST"){const data=await readBody(request);const result=await dispatchRender(env.DB,env,String(data.draft_id||""),data.evidence_reference,data.authorization_confirmation);return result.error?json({error:result.error},400):json(result);}
