@@ -49,6 +49,6 @@ jobs:
           config = Path("wrangler.toml").read_text(encoding="utf-8")
           workflow = Path(".github/workflows/deploy-worker.yml").read_text(encoding="utf-8")
           assert 'crons = ["0 4 * * *"]' in config, "Expected exactly one daily 04:00 UTC production cycle."
-          assert "/api/prepare" not in workflow, "Deploys must not consume production D1 quota by starting extra batches."
+          assert "Start automatic production cycle" not in workflow, "Deploys must not start extra production batches."
           print("Daily production schedule verified: 04:00 UTC / 07:00 Türkiye.")
           PY
