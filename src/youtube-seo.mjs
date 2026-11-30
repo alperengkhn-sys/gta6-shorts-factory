@@ -101,8 +101,13 @@ export function buildYouTubeMetadata({
   const titleSuffix = " | VI RUSH #Shorts";
   const hookText = clean(hook, 40);
   const creatorSuffix = creator ? " — " + creator : "";
+  const titlePrefix = ANGLE_TITLE_PREFIX[angle] || "GTA 6: ";
+  const titleTopic = fitTitle(
+    topic,
+    Math.max(8, 100 - titleSuffix.length - titlePrefix.length - creatorSuffix.length),
+  );
   const titleBase = usefulTopic
-    ? (ANGLE_TITLE_PREFIX[angle] || "GTA 6: ") + topic + creatorSuffix
+    ? titlePrefix + titleTopic + creatorSuffix
     : creator ? "GTA 6 Stream Clip: " + creator : "GTA 6 Gameplay Clip";
   const title = fitTitle(titleBase, 100 - titleSuffix.length) + titleSuffix;
 
