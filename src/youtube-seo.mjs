@@ -94,7 +94,7 @@ export function buildYouTubeMetadata({
   const original = clean(originalTitle, 180) || "GTA 6 clip";
   const creator = clean(creatorName, 80);
   const topic = getTopic(original);
-  const topicWords = topic.toLowerCase().match(/[\\p{L}\\p{N}]{3,}/gu) || [];
+  const topicWords = topic.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
   const usefulTopic = topic.length >= 8
     && topicWords.length >= 2
     && !GENERIC_TOPICS.has(topic.toLowerCase());
