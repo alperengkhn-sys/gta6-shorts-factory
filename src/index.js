@@ -11,7 +11,7 @@ import {
   batchCompletionStatus
 } from "./render-batch-policy.mjs";
 
-const VERSION = "GTA6-FACTORY-6.7-D1-READ-OPTIMIZED";
+const VERSION = "GTA6-FACTORY-6.8-DAILY-LOW-READ";
 // The [initial-production] deployment marker runs one permission-gated bootstrap cycle after deploy.
 const MIN_AUTOMATIC_PUBLISHES_PER_CYCLE = MIN_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_RENDERS_PER_CYCLE = MAX_BATCH_PUBLISHES;
@@ -22,7 +22,7 @@ const HTML = String.raw`<!doctype html>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b0d12;color:#e8eaf0;font:14px Arial}main{max-width:1150px;margin:30px auto;padding:0 16px}h1{font-size:27px}h2{font-size:18px;margin-top:25px}.panel{background:#141923;border:1px solid #293243;border-radius:12px;padding:18px;margin:14px 0}.muted{color:#9299a8}button{background:#8b5cf6;color:white;border:0;padding:11px 15px;border-radius:7px;cursor:pointer;margin:4px;font-weight:bold}.secondary{background:#30394a}input{background:#0d1119;border:1px solid #343d4d;color:white;padding:11px;border-radius:7px;width:100%;margin:7px 0}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.stat{background:#0e131d;padding:15px;border-radius:9px}.stat strong{display:block;font-size:26px;margin-top:8px}.notice{background:#202b3a;padding:12px;border-radius:8px;margin-top:12px;white-space:pre-wrap}.hidden{display:none}.status-ok{color:#86efac;font-weight:bold}.status-warn{color:#facc15;font-weight:bold}.status-bad{color:#f87171;font-weight:bold}.mini{font-size:12px;color:#9aa3b2}.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid #293140;vertical-align:top}th{color:#aeb8ca}textarea{width:100%;min-height:300px;background:#0d1119;color:white;border:1px solid #343d4d;padding:10px;border-radius:7px;line-height:1.5}a{color:#b69aff}.detail-box{background:#0e131d;border:1px solid #30394a;border-radius:9px;padding:15px;margin-top:12px}.detail-box h3{margin-top:0}.view-button{background:#30394a}.button-link{display:inline-block;background:#166534;color:white;text-decoration:none;padding:8px 11px;border-radius:7px;font-weight:600;font-size:13px}.draft-select{width:18px;height:18px;accent-color:#8b5cf6}
 </style></head><body><main>
-<h1>GTA6 SHORTS FACTORY</h1><div class="muted">GTA6-FACTORY-5.7 · Offline Editorial Review · Twitch Clip Discovery · Shorts Render · YouTube Publishing</div>
+<h1>GTA6 SHORTS FACTORY</h1><div class="muted">GTA6-FACTORY-6.8 · Daily Automatic Publishing · Twitch Clip Discovery · Shorts Render · YouTube Publishing</div>
 <section id="login" class="panel hidden"><h2>Panel girişi</h2><input id="password" type="password" placeholder="APP_PASSWORD"><button id="loginBtn">Giriş yap</button><div id="loginMsg" class="notice hidden"></div></section>
 <div id="app" class="hidden">
 <section class="panel" id="quickClipPanel" style="border:2px solid #16a34a;background:#102019;padding:22px"><h2 style="margin-top:0">TWITCH KLİBİNİ FABRİKAYA GÖNDER</h2><p class="muted">Fabrika GTA VI kliplerini Twitch'te otomatik keşfeder, herkese açık klipleri indirir, 9:16 Shorts'a dönüştürür ve YouTube kanalına public olarak yükler. Aynı klip ikinci kez yayınlanmaz.</p><input id="quickClipUrl" type="url" placeholder="https://www.twitch.tv/.../clip/..."><button id="quickClipProduce" style="width:100%;padding:15px;font-size:15px;background:#16a34a">FABRİKAYA GÖNDER VE YAYINLA</button><div id="quickClipResult" class="notice hidden"></div></section>
@@ -635,9 +635,9 @@ async function dispatchRender(db,env,draftId,evidenceReference,authorizationConf
  
  const maxSourceSeconds=Math.max(25,Math.min(175,Number(row.max_source_seconds)||120));
  const nextRenderAttempt=String(Number(row.render_attempts||0)+1);
- const downloadAccess=await db.prepare("SELECT download_url FROM twitch_clip_access WHERE source_id=? AND access_status='downloadable' AND download_url IS NOT NULL AND datetime(checked_at)>datetime('now','-30 minutes')").bind(row.source_id).first();
- // No official MP4 URL is okay: renderer falls back to the public clip page.
- const downloadUrl=String(downloadAccess?.download_url||"");
+ // Public Twitch clip pages are the normal download path (yt-dlp in the renderer).
+ // Do not consume D1 reads or require a creator/editor download token for optional CDN URLs.
+ const downloadUrl="";
  const permissionAttestationPayload=[row.job_id,row.source_url,row.twitch_broadcaster_id,String(maxSourceSeconds),row.permission_expires_at||"",nextRenderAttempt,downloadUrl].join("\n");
  const permissionAttestation=await sign(permissionAttestationPayload,env.RENDER_WEBHOOK_SECRET);
  const original=String(row.source_title||row.draft_title||"GTA 6 moment").replace(/\s+/g," ").trim().slice(0,180);
@@ -894,10 +894,10 @@ async function runScheduled(env,event){
   if(!env.DB)throw new Error("D1 binding missing");
   await ensureSchema(env.DB);
   await ensureTwitchSchema(env.DB);
-  let discovery,durationValidation,downloadAccess;
+  let discovery;
   try{discovery=await discover(env.DB,env);}catch(error){discovery={error:String(error&&error.message||error).slice(0,500)};}
-  try{durationValidation=await validateResolvedClipDurations(env.DB,env,100);}catch(error){durationValidation={error:String(error&&error.message||error).slice(0,500)};}
-  try{downloadAccess=await checkTwitchDownloads(env.DB,env,6);}catch(error){downloadAccess={error:String(error&&error.message||error).slice(0,500)};}
+  // Discovery already stores clip ID, GTA VI category and duration. The renderer
+  // downloads the public Twitch clip page; editor-only download-access polling is obsolete.
   const staleJobs=await env.DB.prepare("SELECT batch_id,COUNT(*) AS n FROM jobs WHERE status='processing' AND dispatch_started_at IS NOT NULL AND dispatch_started_at<datetime('now','-24 hours') AND batch_id IS NOT NULL GROUP BY batch_id").all();
   for(const stale of staleJobs.results||[]){
    const count=Math.max(0,Number(stale.n)||0);
@@ -912,8 +912,6 @@ async function runScheduled(env,event){
    ...runContext,
    duration_ms:Date.now()-started,
    discovery:discovery||null,
-   duration_validation:durationValidation||null,
-   download_access:downloadAccess||null,
    prepared:prepared||null,
    render_batch:{
     target_minimum:rendering.target_minimum||MIN_AUTOMATIC_PUBLISHES_PER_CYCLE,
@@ -934,7 +932,7 @@ async function runScheduled(env,event){
    errors:rendering.errors||[]
   };
   console.log(JSON.stringify(summary));
-  return{discovery,duration_validation:durationValidation,download_access:downloadAccess,prepared,...rendering};
+  return{discovery,prepared,...rendering};
  }catch(error){
   const failure={type:"scheduled_run_failed",...runContext,duration_ms:Date.now()-started,error:String(error&&error.message||error).slice(0,1000)};
   console.error(JSON.stringify(failure));
@@ -1019,7 +1017,7 @@ if(path==="/api/permissions/revoke"&&method==="POST"){
 }
 if(path==="/api/discover"&&method==="POST"){await ensureSchema(env.DB);await ensureTwitchSchema(env.DB);return json(await discover(env.DB,env));}
 
-if(path==="/api/prepare"&&method==="POST"){await ensureSchema(env.DB);await ensureTwitchSchema(env.DB);let discovery,downloadAccess;try{discovery=await discover(env.DB,env);}catch(error){discovery={error:String(error&&error.message||error).slice(0,500)};}const clipValidation=await resolveTwitchClips(env.DB,env,100);const durationValidation=await validateResolvedClipDurations(env.DB,env,100);try{downloadAccess=await checkTwitchDownloads(env.DB,env,6);}catch(error){downloadAccess={error:String(error&&error.message||error).slice(0,500)};}const prepared=await prepareAll(env.DB);const rendering=await dispatchQueuedRenders(env.DB,env,10,true);return json({...prepared,discovery,clip_validation:clipValidation,duration_validation:durationValidation,download_access:downloadAccess,rendering});}
+if(path==="/api/prepare"&&method==="POST"){await ensureSchema(env.DB);await ensureTwitchSchema(env.DB);let discovery;try{discovery=await discover(env.DB,env);}catch(error){discovery={error:String(error&&error.message||error).slice(0,500)};}const clipValidation=await resolveTwitchClips(env.DB,env,100);const prepared=await prepareAll(env.DB);const rendering=await dispatchQueuedRenders(env.DB,env,10,true);return json({...prepared,discovery,clip_validation:clipValidation,rendering});}
 if(path==="/api/render/dispatch"&&method==="POST"){const data=await readBody(request);const result=await dispatchRender(env.DB,env,String(data.draft_id||""),data.evidence_reference,data.authorization_confirmation);return result.error?json({error:result.error},400):json(result);}
 if(path==="/api/source/quick"&&method==="POST"){
 if(!await authorized(request,env))return json({error:"Giriş gerekli."},401);
