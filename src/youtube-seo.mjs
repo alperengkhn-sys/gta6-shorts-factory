@@ -49,6 +49,7 @@ const GENERIC_TOPICS = new Set([
   "gta", "gta 6", "gta vi", "grand theft auto", "grand theft auto vi",
   "gameplay", "gta gameplay", "gta 6 gameplay", "gta vi gameplay",
   "clip", "highlight", "moment", "stream", "stream clip",
+  "w", "fight", "shootout", "pd shootout", "best mission", "gameplay",
 ]);
 
 function clean(value, max = 240) {
@@ -93,16 +94,20 @@ export function buildYouTubeMetadata({
   const original = clean(originalTitle, 180) || "GTA 6 clip";
   const creator = clean(creatorName, 80);
   const topic = getTopic(original);
-  const usefulTopic = topic.length >= 3 && !GENERIC_TOPICS.has(topic.toLowerCase());
+  const topicWords = topic.toLowerCase().match(/[\\p{L}\\p{N}]{3,}/gu) || [];
+  const usefulTopic = topic.length >= 8
+    && topicWords.length >= 2
+    && !GENERIC_TOPICS.has(topic.toLowerCase());
   const titleSuffix = " | VI RUSH #Shorts";
   const hookText = clean(hook, 40);
+  const creatorSuffix = creator ? " — " + creator : "";
   const titleBase = usefulTopic
-    ? (ANGLE_TITLE_PREFIX[angle] || "GTA 6: ") + topic
+    ? (ANGLE_TITLE_PREFIX[angle] || "GTA 6: ") + topic + creatorSuffix
     : creator ? "GTA 6 Stream Clip: " + creator : "GTA 6 Gameplay Clip";
   const title = fitTitle(titleBase, 100 - titleSuffix.length) + titleSuffix;
 
   const descriptionParts = [
-    "A Grand Theft Auto VI (GTA 6) " + (ANGLE_TITLE_PREFIX[angle] ? angle.replace(/_/g, " ") + " " : "") + "gameplay clip from " + (creator || "a Twitch creator") + ".",
+    "Grand Theft Auto VI (GTA 6) clip from " + (creator || "a Twitch creator") + (usefulTopic ? " — " + topic : "") + ".",
     hookText ? hookText + "." : "",
     'Original clip title: "' + original + '".',
     "Follow VI RUSH for more GTA VI gameplay clips and creator highlights.",
@@ -130,5 +135,13 @@ export function buildYouTubeMetadata({
     appendUnique(tags, creator + " Twitch");
   }
 
-  return { title, description, tags, hashtags, topic: usefulTopic ? topic : "" };
+  return {
+    title,
+    description,
+    tags,
+    hashtags,
+    topic: usefulTopic ? topic : "",
+    qualityPass: usefulTopic,
+    qualityReason: usefulTopic ? "" : "Source title is too short, generic or not descriptive enough for a truthful unique title.",
+  };
 }
