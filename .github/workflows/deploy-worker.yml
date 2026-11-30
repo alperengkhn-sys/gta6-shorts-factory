@@ -40,8 +40,19 @@ jobs:
             echo "::error::RENDER_WEBHOOK_SECRET is required for the protected Worker version check."
             exit 1
           fi
-          STATUS="$(curl --retry 3 --retry-all-errors --retry-delay 2 --fail-with-body --silent --show-error --max-time 30 -H "X-Render-Secret: $RENDER_WEBHOOK_SECRET" "https://gta6-shorts-engine.alperen-gkhn.workers.dev/api/system/status")"
-          printf '%s' "$STATUS" | python -c 'import json,os,sys; d=json.load(sys.stdin); actual=d.get("version",""); expected=os.environ["EXPECTED_WORKER_VERSION"]; auto=d.get("autoPublishEnabled"); print("Deployed Worker version:",actual); print("Automatic public publishing:",auto); assert actual==expected, f"Expected {expected}, received {actual}"; assert auto is True, "Public automatic upload must stay enabled under the owner-approved configuration."'
+          set -euo pipefail
+          EXPECTED="$EXPECTED_WORKER_VERSION"
+          STATUS_URL="https://gta6-shorts-engine.alperen-gkhn.workers.dev/api/system/status"
+          for attempt in $(seq 1 10); do
+            STATUS="$(curl --fail-with-body --silent --show-error --max-time 30 -H "Cache-Control: no-cache" -H "X-Render-Secret: $RENDER_WEBHOOK_SECRET" "$STATUS_URL?deployment_check=$GITHUB_RUN_ID-$attempt")"
+            if printf '%s' "$STATUS" | python -c 'import json,os,sys; d=json.load(sys.stdin); actual=d.get("version",""); expected=os.environ["EXPECTED_WORKER_VERSION"]; auto=d.get("autoPublishEnabled"); print("Deployed Worker version:",actual); print("Automatic public publishing:",auto); sys.exit(0 if actual==expected and auto is True else 1)'; then
+              exit 0
+            fi
+            echo "::notice::Cloudflare deployment is still propagating (attempt $attempt/10)."
+            sleep 2
+          done
+          echo "::error::Expected Worker $EXPECTED with automatic public publishing enabled was not observed after propagation retries."
+          exit 1
       - name: Verify daily automatic publishing configuration
         run: |
           python - <<'PY'
