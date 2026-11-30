@@ -120,16 +120,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_URL: ${{ inputs.source_url || steps.task.outputs.source_url }}
+          TITLE: ${{ inputs.title || steps.task.outputs.title }}
         run: |
           set -euo pipefail
           git fetch origin main
           git reset --hard origin/main
           python - <<'PY' >> "$GITHUB_OUTPUT"
-          import hashlib, os
+          import hashlib, json, os
           from pathlib import Path
           from urllib.parse import urlsplit
 
           raw = os.environ["SOURCE_URL"].strip()
+          title = " ".join(os.environ.get("TITLE", "").casefold().split())
           parsed = urlsplit(raw)
           host = (parsed.hostname or "").lower().rstrip(".")
           path = parsed.path.rstrip("/")
@@ -146,12 +148,28 @@ jobs:
               canonical = (host + path).lower() if host else raw
 
           key = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-          marker = Path(".github/published-clips") / (key + ".json")
+          marker_dir = Path(".github/published-clips")
+          marker = marker_dir / (key + ".json")
+          duplicate_title = False
+          if title and marker_dir.is_dir():
+              for item_path in marker_dir.glob("*.json"):
+                  try:
+                      item = json.loads(item_path.read_text(encoding="utf-8"))
+                  except (OSError, json.JSONDecodeError):
+                      continue
+                  prior = " ".join(str(item.get("title") or "").casefold().split())
+                  if prior and prior == title:
+                      duplicate_title = True
+                      break
+          duplicate = marker.is_file() or duplicate_title
           print("canonical_source=" + canonical)
           print("key=" + key)
-          print("already_published=" + ("true" if marker.is_file() else "false"))
+          print("duplicate_title=" + ("true" if duplicate_title else "false"))
+          print("already_published=" + ("true" if duplicate else "false"))
           if marker.is_file():
-              print("Existing YouTube publication marker found; duplicate upload will be skipped.")
+              print("Existing Twitch source publication marker found; duplicate upload will be skipped.")
+          if duplicate_title:
+              print("Existing published Shorts title found; duplicate upload will be skipped.")
           PY
       - name: Install media tools
         if: steps.task.outputs.noop != 'true' && steps.task.outputs.test_quality_rejection != 'true'
