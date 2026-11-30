@@ -30,11 +30,13 @@ jobs:
             (SELECT COUNT(*) FROM jobs WHERE status='processing') AS processing_jobs,
             (SELECT COUNT(*) FROM render_batches WHERE status='active') AS active_batches,
             (SELECT COUNT(*) FROM shorts_drafts d JOIN sources s ON s.id=d.source_id JOIN jobs j ON j.id=(SELECT j2.id FROM jobs j2 WHERE j2.source_id=s.id ORDER BY j2.created_at DESC,j2.id DESC LIMIT 1) JOIN creator_usage_permissions p ON p.broadcaster_id=s.twitch_broadcaster_id AND p.permission_status='approved' AND p.youtube_allowed=1 AND p.audio_rights_confirmed=1 AND trim(COALESCE(p.audio_rights_evidence,''))<>'' AND trim(COALESCE(p.creator_permission_evidence,''))<>'' AND p.max_source_seconds>=45 AND ((p.game_rights_basis='publisher_written_permission' AND trim(COALESCE(p.game_rights_evidence_reference,''))<>'') OR (p.game_rights_basis='rockstar_noncommercial_guidelines' AND p.noncommercial_use=1)) AND (p.permission_expires_at IS NULL OR datetime(p.permission_expires_at)>datetime('now')) WHERE s.platform='twitch' AND s.relevance_status='relevant' AND s.twitch_game_id IS NOT NULL AND s.twitch_broadcaster_id IS NOT NULL AND s.twitch_clip_duration>=25 AND j.status IN ('queued_review','failed') AND COALESCE(j.render_attempts,0)<10 AND s.twitch_broadcaster_id<>'936171791' AND lower(trim(COALESCE(s.creator_name,'')))<>'yugi2x') AS currently_rights_eligible_candidates";
-          npx --yes wrangler@latest d1 execute gta6-shorts-db --remote --json --command "$SQL" > /tmp/d1-readiness.json 2> /tmp/d1-readiness.err
+          npx --yes wrangler@latest d1 execute gta6-shorts-db --remote --yes --json --command "$SQL" > /tmp/d1-readiness.json 2> /tmp/d1-readiness.err
           CODE=$?
           if [ "$CODE" -ne 0 ]; then
             echo "::warning::Live D1 readiness snapshot could not run (quota or schema may be unavailable)."
             cat /tmp/d1-readiness.err
+            echo "D1 execute output:"
+            head -c 12000 /tmp/d1-readiness.json || true
             echo "Live production eligibility snapshot: unavailable on this run." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
