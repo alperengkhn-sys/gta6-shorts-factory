@@ -76,8 +76,8 @@ function isEnglishTitle(value) {
   const text = clean(value, 180);
   if (!text) return false;
   // Non-Latin source titles are not uploaded with untranslated metadata.
-  if (/[^\\p{Script=Latin}\\p{M}\\p{N}\\p{P}\\p{S}\\s]/u.test(text)) return false;
-  const words = text.toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || [];
+  if (/[^\p{Script=Latin}\p{M}\p{N}\p{P}\p{S}\s]/u.test(text)) return false;
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
   const markers = new Set(words.filter((word) => NON_ENGLISH_TITLE_MARKERS.has(word)));
   return markers.size < 2 && !words.some((word) => NON_ENGLISH_STRONG_MARKERS.has(word));
 }
@@ -128,7 +128,7 @@ export function buildYouTubeMetadata({
   hook = "",
 } = {}) {
   const original = clean(originalTitle, 180) || "GTA 6 clip";
-  const creator = clean(creatorName, 80).replace(/[^\\p{Script=Latin}\\p{M}\\p{N}\\s_.-]/gu, "").trim();
+  const creator = clean(creatorName, 80).replace(/[^\p{Script=Latin}\p{M}\p{N}\s_.-]/gu, "").trim();
   const topic = getTopic(original);
   const topicWords = topic.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
   const highRiskTopic = HIGH_RISK_TOPIC_PATTERNS.some((pattern) => pattern.test(topic));

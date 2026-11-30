@@ -18,7 +18,7 @@ test("rejects non-Latin source titles and strips non-Latin display-name characte
     creatorName: "стример evelone2004",
   });
   assert.equal(metadata.qualityPass, false);
-  assert.doesNotMatch(metadata.title, /[\\u0400-\\u04FF]/);
+  assert.doesNotMatch(metadata.title, /[\u0400-\u04FF]/);
   assert.ok(metadata.tags.includes("evelone2004 Twitch"));
 });
 
