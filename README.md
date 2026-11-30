@@ -1,6 +1,6 @@
 # GTA6 Shorts Factory — VI RUSH
 
-Automated Twitch GTA VI clip discovery, rights-aware vertical editing, visual duplicate screening and YouTube Shorts publishing for **@VIRUSHGTA6**.
+Automated Twitch GTA VI clip discovery, rights-aware vertical editing, visual duplicate screening and **automatic public YouTube Shorts publishing** for **@VIRUSHGTA6**. The channel owner has authorized unattended public publishing; no per-video manual approval is required.
 
 ## Current publishing safeguards
 
@@ -11,9 +11,9 @@ Automated Twitch GTA VI clip discovery, rights-aware vertical editing, visual du
 5. Reject persistent streamer face-cam overlays, heavily blurred footage and strong visual-content matches to earlier published Shorts.
 6. Save visual frame fingerprints with published markers. A serialized render batch prevents a second candidate from racing ahead before the previous upload marker is saved.
 7. Generate a clip-specific English title, description, creator credit, relevant tags and 3–5 topic hashtags.
-8. Upload publicly to YouTube and report the result to the Worker.
+8. Upload publicly to YouTube automatically after the verified source-rights and quality gates pass; no per-video approval is requested.
 
-The visual face/blur checks are deterministic OpenCV heuristics, not a perfect AI classifier. The visual duplicate fingerprint compares ordered perceptual hashes of gameplay frames and is designed to catch re-uploads from different Twitch accounts; it is a strong similarity check, not a legal originality determination.
+The visual face/blur checks are deterministic OpenCV heuristics, not a perfect AI classifier. The visual duplicate fingerprint compares ordered perceptual hashes of gameplay frames and is designed to catch re-uploads from different Twitch accounts; it is a strong similarity check, not a legal originality determination. No automated system can guarantee that an arbitrary Twitch clip contains no embedded third-party material or that Content ID will never issue a claim. A streamer reuse permission does not authorize material shown inside their stream.
 
 ## Rights and copyright — important
 
