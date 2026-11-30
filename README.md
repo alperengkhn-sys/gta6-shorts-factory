@@ -41,7 +41,7 @@ The women-creator lane checks six source-backed GTA VI Twitch candidates by thei
 
 ## Publishing batch
 
-The Worker runs every three hours (`0 */3 * * *` UTC). Each batch targets **5–10 successful public YouTube uploads**, not merely 5–10 render attempts. It can try up to 50 candidates. Quality, visual-duplicate, permission, source and upload failures are replaced with the next eligible source. If fewer than five properly licensed and technically usable clips exist, the batch is marked underfilled rather than pretending the target was met.
+The Worker runs **once daily at 04:00 UTC (07:00 Europe/Istanbul)**, after the Cloudflare D1 Free daily read quota reset. One daily batch targets **5–10 successful public YouTube uploads**, not merely 5–10 render attempts. It can try up to 50 candidates. Quality, visual-duplicate, permission, source and upload failures are replaced with the next eligible source. If fewer than five properly licensed and technically usable clips exist, the batch is marked underfilled rather than pretending the target was met. Deployments do not start extra production batches; the daily schedule is the only automatic trigger.
 
 ## YouTube metadata and cover
 
