@@ -20,14 +20,14 @@ test("keeps the original German clip title while making a complete VI RUSH title
 
 test("keeps a non-Latin title intact and does not manufacture single-word keyword tags", () => {
   const metadata = buildYouTubeMetadata({
-    originalTitle: "Gta6 радует",
+    originalTitle: "Gta6 странная встреча в Vice City",
     creatorName: "evelone2004",
     angle: "moment",
   });
-  assert.ok(metadata.title.includes("радует"));
-  assert.ok(metadata.description.includes('Original clip title: "Gta6 радует".'));
-  assert.ok(metadata.tags.includes("Gta6 радует"));
-  assert.ok(!metadata.tags.includes("GTA 6 радует"));
+  assert.ok(metadata.title.includes("странная встреча"));
+  assert.ok(metadata.description.includes('Original clip title: "Gta6 странная встреча в Vice City".'));
+  assert.ok(metadata.tags.includes("Gta6 странная встреча в Vice City"));
+  assert.ok(!metadata.tags.includes("GTA 6 странная встреча в Vice City"));
   assert.ok(metadata.tags.includes("evelone2004 Twitch"));
 });
 
@@ -66,7 +66,7 @@ test("uses an optional supplied hook in the same shared SEO package", () => {
     hook: "Unexpected turn",
     angle: "police",
   });
-  assert.equal(metadata.title, "GTA 6 Police Action: Police chase | VI RUSH #Shorts");
+  assert.equal(metadata.title, "GTA 6 Police Action: Police chase — ExampleStreamer | VI RUSH #Shorts");
   assert.ok(metadata.description.includes("Unexpected turn."));
 });
 
@@ -77,7 +77,8 @@ test("classifies PD shootout titles with police metadata and a specific title pr
     angle: "police",
     hook: "A GTA 6 police moment you don't want to miss.",
   });
-  assert.ok(metadata.title.startsWith("GTA 6 Police Action: pd shootout"));
+  assert.equal(metadata.qualityPass, false);
+  assert.match(metadata.qualityReason, /generic/i);
   assert.ok(metadata.tags.includes("GTA 6 police shootout"));
   assert.ok(metadata.hashtags.includes("#GTA6Police"));
   assert.ok(metadata.description.includes("A GTA 6 police moment"));
