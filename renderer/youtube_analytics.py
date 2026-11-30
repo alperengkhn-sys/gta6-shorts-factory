@@ -142,7 +142,7 @@ def main() -> int:
             + "\n".join("- `" + scope + "`" for scope in sorted(missing))
             + "\n\nNo analytics values were available to this run."
         )
-        return 0
+        return 1
 
     today = dt.datetime.now(dt.timezone.utc).date()
     end_date = today - dt.timedelta(days=1)
