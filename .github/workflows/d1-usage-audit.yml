@@ -28,7 +28,7 @@ jobs:
             echo "Cloudflare account secrets are missing; no analytics were queried." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          npx --yes wrangler@latest d1 insights --sort-by=reads --time-period=7d --limit=20 --json > /tmp/d1-insights.json 2> /tmp/d1-insights.err
+          npx --yes wrangler@latest d1 insights --sort-by=reads --time-period=1d --limit=20 --json > /tmp/d1-insights.json 2> /tmp/d1-insights.err
           CODE=$?
           if [ "$CODE" -ne 0 ]; then
             echo "::warning::D1 insights query was unavailable. Check whether CLOUDFLARE_API_TOKEN includes Account Analytics:Read."
@@ -53,7 +53,7 @@ jobs:
               print(raw[:12000])
               raise SystemExit("D1 insights output was not valid JSON.")
           print(json.dumps(data, indent=2)[:30000])
-          summary = ["## D1 top row-read queries (last 7 days)", "", "See the full JSON output in this run's logs.", ""]
+          summary = ["## D1 top row-read queries (last 24 hours)", "", "See the full JSON output in this run's logs.", ""]
           rows = data if isinstance(data, list) else data.get("results", data.get("data", []))
           if isinstance(rows, list) and rows:
               summary += ["| Rank | Rows read | Rows written | Database | Query |", "|---:|---:|---:|---|---|"]
