@@ -733,7 +733,7 @@ async function prepareAll(db){
  const result=await db.prepare(`
   SELECT s.id,s.platform,s.title,s.creator_name,s.source_url,s.relevance_status,
    s.twitch_game_id,s.twitch_broadcaster_id,s.twitch_clip_duration,a.score,
-   d.id AS existing_draft_id,d.status AS existing_draft_status
+   d.id AS existing_draft_id,d.status AS existing_draft_status,d.title AS existing_draft_title,d.script AS existing_draft_script,d.source_url AS existing_draft_source_url,d.creator_name AS existing_draft_creator_name
   FROM sources s
   LEFT JOIN clip_analysis a ON a.source_id=s.id
   LEFT JOIN shorts_drafts d ON d.id=(
@@ -771,13 +771,20 @@ async function prepareAll(db){
   if(source.existing_draft_id){
    if(job&&["processing","ready"].includes(job.status)){existing++;continue;}
    if(job&&/Quality gate rejected|Offline quality rules rejected/i.test(String(job.last_error||""))){existing++;continue;}
-   statements.push(db.prepare("UPDATE shorts_drafts SET title=?,script=?,source_url=?,creator_name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
-    .bind(pack.title,pack.script,source.source_url,source.creator_name||"Unknown",source.existing_draft_id));
+   const draftChanged=String(source.existing_draft_title||"")!==pack.title||
+    String(source.existing_draft_script||"")!==pack.script||
+    String(source.existing_draft_source_url||"")!==String(source.source_url||"")||
+    String(source.existing_draft_creator_name||"")!==String(source.creator_name||"Unknown");
+   if(draftChanged){
+    statements.push(db.prepare("UPDATE shorts_drafts SET title=?,script=?,source_url=?,creator_name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+     .bind(pack.title,pack.script,source.source_url,source.creator_name||"Unknown",source.existing_draft_id));
+    updated++;
+   }else existing++;
    if(!job){
     statements.push(db.prepare("INSERT INTO jobs(id,source_id,status,target_format,editorial_note,output_key) VALUES(?,?,'queued_review','shorts_9_16','New public GTA VI source prepared for cloud rendering.',NULL)")
      .bind(uid(),source.id));
    }
-   updated++;continue;
+   continue;
   }
   if(job&&["processing","ready"].includes(job.status)){existing++;continue;}
   if(job&&/Quality gate rejected|Offline quality rules rejected/i.test(String(job.last_error||""))){existing++;continue;}
