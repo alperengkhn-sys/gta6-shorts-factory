@@ -126,6 +126,8 @@ Content ID claim videoyu engelleyebilir, para kazanmayı hak sahibine yönlendir
 
 ## 7. YouTube Studio'da bakılacak 5 performans ölçütü
 
+**Analytics automation state:** the current refresh token has `youtube.upload` but is missing `yt-analytics.readonly`. The automated daily analytics schedule is intentionally disabled to avoid recurring false-success or failed-email runs. After the one-time Google OAuth reauthorization, replace the GitHub `YOUTUBE_REFRESH_TOKEN` secret and run **VI RUSH YouTube Analytics** manually; only then re-enable the daily schedule. The publishing token continues to work independently.
+
 1. **Shown in feed:** Short'un Shorts akışında kaç kez gösterildiği. Gösterim var ama izlenme azsa ilk kare, konu veya açılış zayıf olabilir.
 2. **How many chose to view / Stayed to watch:** İzleyenlerle kaydırıp geçenlerin oranı. Düşükse ilk 1–2 saniyenin konusunu ve ilk kareyi değiştirin.
 3. **Engaged views:** İlk saniyeleri geçip izlemeye devam eden izleyiciler. Bu sayı yükselmiyorsa kanca/olay geç başlıyor olabilir.
