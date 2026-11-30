@@ -52,6 +52,36 @@ const GENERIC_TOPICS = new Set([
   "w", "fight", "shootout", "pd shootout", "best mission", "gameplay",
 ]);
 
+const NON_ENGLISH_TITLE_MARKERS = new Set([
+  // Spanish
+  "el", "la", "los", "las", "del", "que", "una", "uno", "por", "para", "con", "pero", "como", "jugador", "jugadores", "persecucion", "policia", "coches", "coche", "increible", "gracioso", "graciosa", "mira",
+  // Portuguese
+  "os", "as", "dos", "das", "uma", "uns", "umas", "nao", "voce", "voçê", "jogador", "jogadores", "perseguicao", "carro", "carros", "incrivel", "engracado",
+  // German
+  "der", "die", "das", "den", "dem", "des", "ein", "eine", "einer", "und", "oder", "mit", "auf", "zu", "ist", "im", "am", "von", "fur", "beim", "rein", "leute", "fallen", "polizei", "verfolgungsjagd", "unfall", "unglaublich",
+  // French
+  "le", "les", "des", "du", "et", "dans", "avec", "pour", "une", "sur", "pas", "qui", "voiture", "voitures", "poursuite", "incroyable", "joueur",
+  // Italian
+  "il", "lo", "gli", "di", "del", "della", "che", "per", "nel", "nella", "con", "inseguimento", "macchina", "macchine", "giocatore", "incredibile",
+  // Turkish
+  "ve", "bir", "bu", "şu", "için", "cok", "çok", "gibi", "oyuncu", "araba", "polis", "kaza", "inanilmaz", "inanılmaz", "komik", "kovalamaca",
+]);
+const NON_ENGLISH_STRONG_MARKERS = new Set([
+  "persecucion", "policia", "increible", "gracioso", "perseguicao", "carro", "incrivel",
+  "verfolgungsjagd", "polizei", "unglaublich", "poursuite", "voiture", "incrediblement",
+  "inseguimento", "giocatore", "kovalamaca", "inanilmaz", "inanılmaz",
+]);
+
+function isEnglishTitle(value) {
+  const text = clean(value, 180);
+  if (!text) return false;
+  // Non-Latin source titles are not uploaded with untranslated metadata.
+  if (/[^\\p{Script=Latin}\\p{M}\\p{N}\\p{P}\\p{S}\\s]/u.test(text)) return false;
+  const words = text.toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || [];
+  const markers = new Set(words.filter((word) => NON_ENGLISH_TITLE_MARKERS.has(word)));
+  return markers.size < 2 && !words.some((word) => NON_ENGLISH_STRONG_MARKERS.has(word));
+}
+
 const HIGH_RISK_TOPIC_PATTERNS = [
   /ending|final ending|story ending|plot twist|story spoiler|spoiler/i,
   /leak(?:ed)?|pre[- ]release|early access footage/i,
@@ -87,9 +117,8 @@ function appendUnique(tags, candidate) {
 }
 
 /**
- * Build truthful YouTube metadata from known Twitch source fields.
- * The source title is preserved in its original language; no event is inferred
- * from footage that the Worker has not semantically analysed.
+ * Build English-only YouTube metadata from known Twitch source fields.
+ * Non-English source titles are rejected rather than copied into English-channel metadata.
  */
 export function buildYouTubeMetadata({
   originalTitle = "",
@@ -99,14 +128,16 @@ export function buildYouTubeMetadata({
   hook = "",
 } = {}) {
   const original = clean(originalTitle, 180) || "GTA 6 clip";
-  const creator = clean(creatorName, 80);
+  const creator = clean(creatorName, 80).replace(/[^\\p{Script=Latin}\\p{M}\\p{N}\\s_.-]/gu, "").trim();
   const topic = getTopic(original);
   const topicWords = topic.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
   const highRiskTopic = HIGH_RISK_TOPIC_PATTERNS.some((pattern) => pattern.test(topic));
+  const nonEnglishTitle = !isEnglishTitle(topic);
   const usefulTopic = topic.length >= 8
     && topicWords.length >= 2
     && !GENERIC_TOPICS.has(topic.toLowerCase())
-    && !highRiskTopic;
+    && !highRiskTopic
+    && !nonEnglishTitle;
   const titleSuffix = " | VI RUSH #Shorts";
   const hookText = clean(hook, 40);
   const creatorSuffix = creator ? " — " + creator : "";
@@ -156,8 +187,10 @@ export function buildYouTubeMetadata({
     hashtags,
     topic: usefulTopic ? topic : "",
     qualityPass: usefulTopic,
-    qualityReason: usefulTopic ? "" : highRiskTopic
-      ? "Source title indicates a spoiler, leak, film/TV/music-video or cutscene compilation risk."
-      : "Source title is too short, generic or not descriptive enough for a truthful unique title.",
+    qualityReason: usefulTopic ? "" : nonEnglishTitle
+      ? "Source title is not English; non-English source metadata is excluded from this English-language channel."
+      : highRiskTopic
+        ? "Source title indicates a spoiler, leak, film/TV/music-video or cutscene compilation risk."
+        : "Source title is too short, generic or not descriptive enough for a truthful unique title.",
   };
 }

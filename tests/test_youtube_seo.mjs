@@ -2,33 +2,33 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildYouTubeMetadata } from "../src/youtube-seo.mjs";
 
-test("keeps the original German clip title while making a complete VI RUSH title", () => {
+test("rejects German source titles so unpublished metadata stays English", () => {
   const metadata = buildYouTubeMetadata({
     originalTitle: "Leute fallen auf Wutköder Video rein",
     creatorName: "MontanaBlack88",
     sourceUrl: "https://www.twitch.tv/example/clip/ExampleSlug",
-    angle: "moment",
   });
-  assert.ok(metadata.title.includes("Leute fallen auf Wutköder Video rein"));
-  assert.ok(metadata.title.includes("VI RUSH"));
-  assert.ok(metadata.description.includes('Original clip title: "Leute fallen auf Wutköder Video rein".'));
-  assert.ok(metadata.description.includes("MontanaBlack88"));
-  assert.ok(metadata.tags.includes("Leute fallen auf Wutköder Video rein"));
-  assert.ok(!metadata.tags.includes("GTA 6 leute"));
-  assert.ok(!metadata.tags.includes("GTA 6 fallen"));
+  assert.equal(metadata.qualityPass, false);
+  assert.match(metadata.qualityReason, /not English/i);
 });
 
-test("keeps a non-Latin title intact and does not manufacture single-word keyword tags", () => {
+test("rejects non-Latin source titles and strips non-Latin display-name characters", () => {
   const metadata = buildYouTubeMetadata({
     originalTitle: "Gta6 странная встреча в Vice City",
-    creatorName: "evelone2004",
-    angle: "moment",
+    creatorName: "стример evelone2004",
   });
-  assert.ok(metadata.title.includes("странная встреча"));
-  assert.ok(metadata.description.includes('Original clip title: "Gta6 странная встреча в Vice City".'));
-  assert.ok(metadata.tags.includes("Gta6 странная встреча в Vice City"));
-  assert.ok(!metadata.tags.includes("GTA 6 странная встреча в Vice City"));
+  assert.equal(metadata.qualityPass, false);
+  assert.doesNotMatch(metadata.title, /[\\u0400-\\u04FF]/);
   assert.ok(metadata.tags.includes("evelone2004 Twitch"));
+});
+
+test("rejects likely Spanish source titles instead of copying them into English metadata", () => {
+  const metadata = buildYouTubeMetadata({
+    originalTitle: "GTA 6: La persecución policial en Vice City",
+    creatorName: "ExampleStreamer",
+  });
+  assert.equal(metadata.qualityPass, false);
+  assert.match(metadata.qualityReason, /not English/i);
 });
 
 test("adds supported topic tags for an English police title", () => {

@@ -13,7 +13,7 @@ Automatic public YouTube publishing is enabled by the channel owner. There is no
 4. Render a 1080×1920 H.264/AAC video using a sharp early gameplay frame for a 0.30-second opening card.
 5. Reject persistent streamer face-cam overlays, heavily blurred footage and strong visual-content matches to earlier published Shorts.
 6. Save visual frame fingerprints with published markers. A serialized render batch prevents a second candidate from racing ahead before the previous upload marker is saved.
-7. Generate a clip-specific English title, description, creator credit, relevant tags and 3–5 topic hashtags.
+7. Generate a clip-specific English title, description, creator credit, relevant tags and 3–5 topic hashtags. Non-English or non-Latin source titles are rejected rather than copied into VI RUSH metadata.
 8. Upload publicly to YouTube automatically after the verified source-rights and quality gates pass; no per-video approval is requested.
 
 The visual face/blur checks are deterministic OpenCV heuristics, not a perfect AI classifier. The visual duplicate fingerprint compares ordered perceptual hashes of gameplay frames and is designed to catch re-uploads from different Twitch accounts; it is a strong similarity check, not a legal originality determination. No automated system can guarantee that an arbitrary Twitch clip contains no embedded third-party material or that Content ID will never issue a claim. A streamer reuse permission does not authorize material shown inside their stream.
