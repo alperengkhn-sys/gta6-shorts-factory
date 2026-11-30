@@ -54,11 +54,11 @@ const GENERIC_TOPICS = new Set([
 
 const NON_ENGLISH_TITLE_MARKERS = new Set([
   // Spanish
-  "el", "la", "los", "las", "del", "que", "una", "uno", "por", "para", "con", "pero", "como", "jugador", "jugadores", "persecucion", "policia", "coches", "coche", "increible", "gracioso", "graciosa", "mira",
+  "el", "la", "los", "las", "del", "que", "una", "uno", "por", "para", "con", "pero", "como", "en", "jugador", "jugadores", "persecucion", "persecución", "policia", "policía", "policial", "coches", "coche", "increible", "increíble", "gracioso", "graciosa", "mira",
   // Portuguese
-  "os", "as", "dos", "das", "uma", "uns", "umas", "nao", "voce", "voçê", "jogador", "jogadores", "perseguicao", "carro", "carros", "incrivel", "engracado",
+  "os", "as", "dos", "das", "uma", "uns", "umas", "nao", "não", "voce", "você", "jogador", "jogadores", "perseguicao", "perseguição", "carro", "carros", "incrivel", "incrível", "engracado", "engraçado",
   // German
-  "der", "die", "das", "den", "dem", "des", "ein", "eine", "einer", "und", "oder", "mit", "auf", "zu", "ist", "im", "am", "von", "fur", "beim", "rein", "leute", "fallen", "polizei", "verfolgungsjagd", "unfall", "unglaublich",
+  "der", "die", "das", "den", "dem", "des", "ein", "eine", "einer", "und", "oder", "mit", "auf", "zu", "ist", "im", "am", "von", "fur", "für", "beim", "rein", "leute", "fallen", "polizei", "verfolgungsjagd", "unfall", "unglaublich",
   // French
   "le", "les", "des", "du", "et", "dans", "avec", "pour", "une", "sur", "pas", "qui", "voiture", "voitures", "poursuite", "incroyable", "joueur",
   // Italian
@@ -67,7 +67,7 @@ const NON_ENGLISH_TITLE_MARKERS = new Set([
   "ve", "bir", "bu", "şu", "için", "cok", "çok", "gibi", "oyuncu", "araba", "polis", "kaza", "inanilmaz", "inanılmaz", "komik", "kovalamaca",
 ]);
 const NON_ENGLISH_STRONG_MARKERS = new Set([
-  "persecucion", "policia", "increible", "gracioso", "perseguicao", "carro", "incrivel",
+  "persecucion", "persecución", "policia", "policía", "policial", "increible", "increíble", "gracioso", "perseguicao", "perseguição", "carro", "incrivel", "incrível",
   "verfolgungsjagd", "polizei", "unglaublich", "poursuite", "voiture", "incrediblement",
   "inseguimento", "giocatore", "kovalamaca", "inanilmaz", "inanılmaz",
 ]);
