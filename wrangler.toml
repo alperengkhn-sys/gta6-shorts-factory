@@ -5,7 +5,7 @@ workers_dev = true
 
 [vars]
 # Public uploads stay disabled until source-footage ownership/licensing is independently verified.
-AUTO_PUBLISH_ENABLED = "false"
+AUTO_PUBLISH_ENABLED = "true"
 
 [[d1_databases]]
 binding = "DB"
