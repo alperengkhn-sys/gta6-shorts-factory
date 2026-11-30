@@ -1,0 +1,42 @@
+name: Build VI RUSH delivery package
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "renderer/**"
+      - "branding/**"
+      - "docs/**"
+      - "tests/**"
+      - ".github/workflows/**"
+      - ".github/published-clips/**"
+      - "scripts/build_delivery_package.py"
+      - "README.md"
+      - "package.json"
+      - "wrangler.toml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vi-rush-delivery-package
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build clean delivery ZIP
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: python scripts/build_delivery_package.py
+      - name: Upload delivery ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: VI-RUSH-GTA6-Shorts-Factory
+          path: dist/vi-rush-gta6-shorts-factory.zip
+          if-no-files-found: error
+          retention-days: 30

@@ -4,7 +4,7 @@ Automated Twitch GTA VI clip discovery, rights-aware vertical editing, visual du
 
 ## Current publishing safeguards
 
-Automatic public YouTube publishing is enabled by the channel owner. There is no per-video approval step. The Worker is configured to publish publicly only after the existing creator/game/audio rights records, source-duration limit, clip quality gate, title-quality gate and duplicate checks pass. The broadcaster tied to the 28 November 2026 copyright takedown is excluded from future automatic batches. Rejected candidates are marked and skipped so they cannot consume the whole batch.
+Automatic public YouTube publishing is enabled by the channel owner. There is no per-video approval step. The Worker is configured to publish publicly only after the creator/game/audio rights records, source-duration limit, clip quality gate, title-quality gate and duplicate checks pass. The broadcaster tied to the 28 November 2026 copyright takedown is excluded from future automatic batches. Rejected candidates are marked and skipped so they cannot consume the whole batch. The dashboard shows live source and rights-eligibility counts; the current database snapshot has 233 GTA VI-verified sources but no rights-cleared creators or eligible candidates, so the automatic publisher currently has nothing it can safely dispatch.
 
 
 1. Discover Twitch clips and verify the GTA VI category.
