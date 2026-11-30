@@ -53,10 +53,10 @@ const GENERIC_TOPICS = new Set([
 ]);
 
 const HIGH_RISK_TOPIC_PATTERNS = [
-  /\\b(?:ending|final ending|story ending|plot twist|story spoiler|spoilers?)\\b/i,
-  /\\b(?:leak(?:ed)?|pre[- ]release|early access footage)\\b/i,
-  /\\b(?:full movie|movie scene|tv show|television show|silent movie|music video)\\b/i,
-  /\\b(?:cutscene compilation|isolated cutscene|cinematic compilation|game trailer)\\b/i,
+  /ending|final ending|story ending|plot twist|story spoiler|spoiler/i,
+  /leak(?:ed)?|pre[- ]release|early access footage/i,
+  /full movie|movie scene|tv show|television show|silent movie|music video/i,
+  /cutscene compilation|isolated cutscene|cinematic compilation|game trailer/i,
 ];
 
 function clean(value, max = 240) {
