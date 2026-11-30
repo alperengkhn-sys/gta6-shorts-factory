@@ -4,7 +4,7 @@ compatibility_date = "2026-11-19"
 workers_dev = true
 
 [vars]
-# Public uploads stay disabled until source-footage ownership/licensing is independently verified.
+# Automatic public publishing is enabled; the Worker enforces creator, game-footage and audio-rights gates before dispatch.
 AUTO_PUBLISH_ENABLED = "true"
 
 [[d1_databases]]
