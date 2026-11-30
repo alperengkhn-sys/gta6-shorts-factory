@@ -1,7 +1,7 @@
 name: VI RUSH YouTube Analytics
 on:
-  schedule:
-    - cron: "0 9 * * *"
+  # Daily analytics is disabled until the channel OAuth token is re-authorized for yt-analytics.readonly.
+  # Run manually after YOUTUBE_REFRESH_TOKEN is replaced with the expanded OAuth grant.
   workflow_dispatch:
 permissions:
   contents: read
