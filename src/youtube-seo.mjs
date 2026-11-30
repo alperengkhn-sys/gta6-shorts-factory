@@ -52,6 +52,13 @@ const GENERIC_TOPICS = new Set([
   "w", "fight", "shootout", "pd shootout", "best mission", "gameplay",
 ]);
 
+const HIGH_RISK_TOPIC_PATTERNS = [
+  /\\b(?:ending|final ending|story ending|plot twist|story spoiler|spoilers?)\\b/i,
+  /\\b(?:leak(?:ed)?|pre[- ]release|early access footage)\\b/i,
+  /\\b(?:full movie|movie scene|tv show|television show|silent movie|music video)\\b/i,
+  /\\b(?:cutscene compilation|isolated cutscene|cinematic compilation|game trailer)\\b/i,
+];
+
 function clean(value, max = 240) {
   return String(value ?? "").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }
@@ -95,9 +102,11 @@ export function buildYouTubeMetadata({
   const creator = clean(creatorName, 80);
   const topic = getTopic(original);
   const topicWords = topic.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
+  const highRiskTopic = HIGH_RISK_TOPIC_PATTERNS.some((pattern) => pattern.test(topic));
   const usefulTopic = topic.length >= 8
     && topicWords.length >= 2
-    && !GENERIC_TOPICS.has(topic.toLowerCase());
+    && !GENERIC_TOPICS.has(topic.toLowerCase())
+    && !highRiskTopic;
   const titleSuffix = " | VI RUSH #Shorts";
   const hookText = clean(hook, 40);
   const creatorSuffix = creator ? " — " + creator : "";
@@ -147,6 +156,8 @@ export function buildYouTubeMetadata({
     hashtags,
     topic: usefulTopic ? topic : "",
     qualityPass: usefulTopic,
-    qualityReason: usefulTopic ? "" : "Source title is too short, generic or not descriptive enough for a truthful unique title.",
+    qualityReason: usefulTopic ? "" : highRiskTopic
+      ? "Source title indicates a spoiler, leak, film/TV/music-video or cutscene compilation risk."
+      : "Source title is too short, generic or not descriptive enough for a truthful unique title.",
   };
 }
