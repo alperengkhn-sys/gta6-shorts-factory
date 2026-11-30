@@ -18,56 +18,41 @@ jobs:
       - uses: actions/checkout@v4
       - name: Snapshot live production eligibility (read-only)
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RENDER_WEBHOOK_SECRET: ${{ secrets.RENDER_WEBHOOK_SECRET }}
         run: |
-          set +e
-          SQL="SELECT
-            (SELECT COUNT(*) FROM sources WHERE platform='twitch') AS twitch_sources,
-            (SELECT COUNT(*) FROM sources WHERE platform='twitch' AND relevance_status='relevant' AND twitch_game_id IS NOT NULL) AS gta6_verified_sources,
-            (SELECT COUNT(*) FROM creator_usage_permissions WHERE permission_status='approved' AND youtube_allowed=1 AND audio_rights_confirmed=1 AND trim(COALESCE(audio_rights_evidence,''))<>'' AND trim(COALESCE(creator_permission_evidence,''))<>'' AND max_source_seconds>=45 AND ((game_rights_basis='publisher_written_permission' AND trim(COALESCE(game_rights_evidence_reference,''))<>'') OR (game_rights_basis='rockstar_noncommercial_guidelines' AND noncommercial_use=1)) AND (permission_expires_at IS NULL OR datetime(permission_expires_at)>datetime('now'))) AS approved_rights_cleared_creators,
-            (SELECT COUNT(*) FROM jobs WHERE status='ready' AND youtube_status='uploaded_public' AND youtube_url IS NOT NULL) AS confirmed_public_uploads,
-            (SELECT COUNT(*) FROM jobs WHERE status='processing') AS processing_jobs,
-            (SELECT COUNT(*) FROM render_batches WHERE status='active') AS active_batches,
-            (SELECT COUNT(*) FROM shorts_drafts d JOIN sources s ON s.id=d.source_id JOIN jobs j ON j.id=(SELECT j2.id FROM jobs j2 WHERE j2.source_id=s.id ORDER BY j2.created_at DESC,j2.id DESC LIMIT 1) JOIN creator_usage_permissions p ON p.broadcaster_id=s.twitch_broadcaster_id AND p.permission_status='approved' AND p.youtube_allowed=1 AND p.audio_rights_confirmed=1 AND trim(COALESCE(p.audio_rights_evidence,''))<>'' AND trim(COALESCE(p.creator_permission_evidence,''))<>'' AND p.max_source_seconds>=45 AND ((p.game_rights_basis='publisher_written_permission' AND trim(COALESCE(p.game_rights_evidence_reference,''))<>'') OR (p.game_rights_basis='rockstar_noncommercial_guidelines' AND p.noncommercial_use=1)) AND (p.permission_expires_at IS NULL OR datetime(p.permission_expires_at)>datetime('now')) WHERE s.platform='twitch' AND s.relevance_status='relevant' AND s.twitch_game_id IS NOT NULL AND s.twitch_broadcaster_id IS NOT NULL AND s.twitch_clip_duration>=25 AND j.status IN ('queued_review','failed') AND COALESCE(j.render_attempts,0)<10 AND s.twitch_broadcaster_id<>'936171791' AND lower(trim(COALESCE(s.creator_name,'')))<>'yugi2x') AS currently_rights_eligible_candidates";
-          npx --yes wrangler@latest d1 execute gta6-shorts-db --remote --yes --json --command "$SQL" > /tmp/d1-readiness.json 2> /tmp/d1-readiness.err
-          CODE=$?
-          if [ "$CODE" -ne 0 ]; then
-            echo "::warning::Live D1 readiness snapshot could not run (quota or schema may be unavailable)."
-            cat /tmp/d1-readiness.err
-            echo "D1 execute output:"
-            head -c 12000 /tmp/d1-readiness.json || true
-            echo "Live production eligibility snapshot: unavailable on this run." >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          if [ -z "$RENDER_WEBHOOK_SECRET" ]; then
+            echo "::warning::RENDER_WEBHOOK_SECRET is not configured; live D1 snapshot skipped."
             exit 0
           fi
+          STATUS_URL="https://gta6-shorts-engine.alperen-gkhn.workers.dev/api/system/production-readiness"
+          for attempt in $(seq 1 12); do
+            if curl --fail-with-body --silent --show-error --max-time 30 \
+              -H "X-Render-Secret: $RENDER_WEBHOOK_SECRET" \
+              -H "Cache-Control: no-cache" \
+              "$STATUS_URL?audit=$GITHUB_RUN_ID-$attempt" > /tmp/d1-readiness.json; then
+              break
+            fi
+            if [ "$attempt" -eq 12 ]; then
+              echo "::warning::Worker production-readiness endpoint did not return a successful D1 snapshot."
+              cat /tmp/d1-readiness.json || true
+              exit 0
+            fi
+            sleep 2
+          done
           python - <<'PY'
           import json, os
           from pathlib import Path
           data = json.loads(Path("/tmp/d1-readiness.json").read_text(encoding="utf-8"))
-          print(json.dumps(data, indent=2)[:12000])
-          def find_rows(value):
-              if isinstance(value, list):
-                  for item in value:
-                      rows = find_rows(item)
-                      if rows:
-                          return rows
-              if isinstance(value, dict):
-                  if isinstance(value.get("results"), list) and value["results"] and isinstance(value["results"][0], dict):
-                      return value["results"]
-                  for item in value.values():
-                      rows = find_rows(item)
-                      if rows:
-                          return rows
-              return []
-          rows = find_rows(data)
+          print(json.dumps(data, indent=2))
+          if not data.get("counts"):
+              raise SystemExit("Worker did not return D1 readiness counts.")
           lines = ["## Live production eligibility (read-only D1 snapshot)", ""]
-          if rows:
-              for key, value in rows[0].items():
-                  lines.append(f"- **{key.replace('_', ' ')}:** {value}")
-          else:
-              lines.append("D1 returned no recognizable row; inspect this run's logs.")
+          for key, value in data["counts"].items():
+              lines.append(f"- **{key.replace('_', ' ')}:** {value}")
+          lines += ["", f"**Worker:** {data.get('version', 'unknown')}", f"**Automatic public publishing:** {data.get('autoPublishEnabled', False)}"]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-              f.write("\n".join(lines) + "\n")
+              f.write("\\n".join(lines) + "\\n")
           PY
       - name: Query Cloudflare D1 top row-read queries
         env:
