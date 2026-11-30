@@ -110,3 +110,15 @@ test("makes otherwise similar titles distinct by including the verified creator"
   assert.ok(first.title.includes("CreatorOne"));
   assert.ok(second.title.includes("CreatorTwo"));
 });
+
+
+test("keeps creator identity in long titles while respecting YouTube's limit", () => {
+  const metadata = buildYouTubeMetadata({
+    originalTitle: "An extremely unexpected and unusually complicated police chase through several districts in Grand Theft Auto VI",
+    creatorName: "CreatorWithLongName",
+    angle: "police",
+  });
+  assert.ok(metadata.qualityPass);
+  assert.ok(metadata.title.includes("CreatorWithLongName"));
+  assert.ok(metadata.title.length <= 100);
+});
