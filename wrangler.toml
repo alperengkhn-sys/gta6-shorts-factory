@@ -12,12 +12,11 @@ database_id = "3a6b99a0-cfbf-48dd-ad78-68f2cb6432dd"
 enabled = true
 
 [triggers]
-crons = ["0 */3 * * *"]
+crons = ["0 4 * * *"]
 
-# [initial-production] Verify successful-publish target and automatic replacement batch in production.
-# [initial-production] Verify post-discovery batch handling after the Worker deployment.
-
-# Automated public Twitch clip discovery and Shorts publishing runs every three hours.
+# One daily batch targets 5–10 successful uploads, with rights/quality-safe replacement attempts.
+# 04:00 UTC = 07:00 Europe/Istanbul; this is after the D1 Free daily quota reset at 00:00 UTC.
+# The renderer uses public Twitch clip pages; editor-only clip-download OAuth is not part of publishing.
 
 # Worker Previews require their own binding declarations.
 # Until a dedicated staging D1 database is provisioned, the Preview binding points
