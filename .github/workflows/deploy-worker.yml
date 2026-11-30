@@ -33,7 +33,7 @@ jobs:
           npx --yes wrangler@4.45.0 deploy
       - name: Verify deployed Worker build
         env:
-          EXPECTED_WORKER_VERSION: GTA6-FACTORY-7.0-AUTO-PUBLIC-RIGHTS-GATED
+          EXPECTED_WORKER_VERSION: GTA6-FACTORY-7.1-AUTO-PUBLIC-RIGHTS-GATED
           RENDER_WEBHOOK_SECRET: ${{ secrets.RENDER_WEBHOOK_SECRET }}
         run: |
           if [ -z "$RENDER_WEBHOOK_SECRET" ]; then
@@ -41,7 +41,7 @@ jobs:
             exit 1
           fi
           STATUS="$(curl --retry 3 --retry-all-errors --retry-delay 2 --fail-with-body --silent --show-error --max-time 30 -H "X-Render-Secret: $RENDER_WEBHOOK_SECRET" "https://gta6-shorts-engine.alperen-gkhn.workers.dev/api/system/status")"
-          printf '%s' "$STATUS" | python -c 'import json,os,sys; d=json.load(sys.stdin); actual=d.get("version",""); expected=os.environ["EXPECTED_WORKER_VERSION"]; print("Deployed Worker version:",actual); assert actual==expected, f"Expected {expected}, received {actual}"'
+          printf '%s' "$STATUS" | python -c 'import json,os,sys; d=json.load(sys.stdin); actual=d.get("version",""); expected=os.environ["EXPECTED_WORKER_VERSION"]; auto=d.get("autoPublishEnabled"); print("Deployed Worker version:",actual); print("Automatic public publishing:",auto); assert actual==expected, f"Expected {expected}, received {actual}"; assert auto is True, "Public automatic upload must stay enabled under the owner-approved configuration."'
       - name: Verify daily automatic publishing configuration
         run: |
           python - <<'PY'
