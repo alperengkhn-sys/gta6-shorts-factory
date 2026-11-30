@@ -13,7 +13,7 @@ INCLUDE_FILES = {
     "README.md", "package.json", "wrangler.toml", ".gitignore",
 }
 INCLUDE_DIRS = {
-    "src", "renderer", "branding", "docs", "tests", ".github/workflows",
+    "src", "renderer", "branding", "docs", "tests", "scripts", ".github/workflows",
     ".github/published-clips",
 }
 EXCLUDE_NAMES = {
