@@ -122,3 +122,18 @@ test("keeps creator identity in long titles while respecting YouTube's limit", (
   assert.ok(metadata.title.includes("CreatorWithLongName"));
   assert.ok(metadata.title.length <= 100);
 });
+
+
+test("blocks spoiler, leak and republished film/TV title signals", () => {
+  for (const originalTitle of [
+    "GTA 6 Final Different Ending",
+    "GTA 6 Story Spoiler",
+    "GTA 6 Leaked Cutscene",
+    "GTA 6 Full Movie Scene",
+    "GTA 6 Silent Movie",
+  ]) {
+    const metadata = buildYouTubeMetadata({ originalTitle, creatorName: "ExampleCreator" });
+    assert.equal(metadata.qualityPass, false, originalTitle);
+    assert.match(metadata.qualityReason, /spoiler|leak|film\/TV/i);
+  }
+});
