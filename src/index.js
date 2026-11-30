@@ -230,6 +230,7 @@ async function ensureSchema(db){
  await ensureColumn(db,"jobs","dispatch_started_at","TEXT");
  await ensureColumn(db,"jobs","package_url","TEXT");
  await ensureColumn(db,"jobs","thumbnail_status","TEXT DEFAULT 'not_available'");
+ await ensureColumn(db,"jobs","youtube_title","TEXT");
  await db.prepare(`CREATE TABLE IF NOT EXISTS creator_usage_permissions (
   broadcaster_id TEXT PRIMARY KEY,
   broadcaster_name TEXT NOT NULL,
@@ -650,7 +651,9 @@ async function dispatchRender(db,env,draftId,evidenceReference,authorizationConf
  const title=metadata.title,description=metadata.description,tags=metadata.tags,hashtags=metadata.hashtags;
  const packageText=String(row.script||"").replace(/(PROPOSED TITLE:\s*\n)[\s\S]*?(\n\nHOOK \/ OPENING:)/,(_match,prefix,suffix)=>prefix+metadata.title+suffix);
  
- const claim=await db.prepare("UPDATE jobs SET status='processing',batch_id=?,render_attempts=COALESCE(render_attempts,0)+1,last_error=NULL,dispatch_started_at=CURRENT_TIMESTAMP,editorial_note='Authorized render dispatched to GitHub Actions.',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('queued_review','failed')").bind(batchId,row.job_id).run();
+ const duplicateTitle=await db.prepare("SELECT id FROM jobs WHERE lower(COALESCE(youtube_title,''))=lower(?) AND youtube_title IS NOT NULL AND id<>? LIMIT 1").bind(title,row.job_id).first();
+ if(duplicateTitle)return {error:"Bu başlık daha önce kullanılmış; aynı başlıkla ikinci Short yüklenmeyecek."};
+ const claim=await db.prepare("UPDATE jobs SET status='processing',batch_id=?,youtube_title=?,render_attempts=COALESCE(render_attempts,0)+1,last_error=NULL,dispatch_started_at=CURRENT_TIMESTAMP,editorial_note='Rights-cleared render dispatched to GitHub Actions.',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('queued_review','failed')").bind(batchId,title,row.job_id).run();
  if(Number(claim?.meta?.changes||0)===0){
   const current=await db.prepare("SELECT status FROM jobs WHERE id=?").bind(row.job_id).first();
   if(["processing","ready"].includes(current?.status))return{ok:true,already_exists:true,job_id:row.job_id,status:current.status};
