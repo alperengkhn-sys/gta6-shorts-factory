@@ -3,6 +3,10 @@ main = "src/index.js"
 compatibility_date = "2026-11-19"
 workers_dev = true
 
+[vars]
+# Public uploads stay disabled until source-footage ownership/licensing is independently verified.
+AUTO_PUBLISH_ENABLED = "false"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "gta6-shorts-db"
