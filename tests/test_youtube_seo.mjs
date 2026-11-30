@@ -82,3 +82,30 @@ test("classifies PD shootout titles with police metadata and a specific title pr
   assert.ok(metadata.hashtags.includes("#GTA6Police"));
   assert.ok(metadata.description.includes("A GTA 6 police moment"));
 });
+
+
+test("rejects one-letter and generic source titles instead of publishing template SEO", () => {
+  for (const originalTitle of ["w", "fight", "shootout", "pd shootout", "best mission"]) {
+    const metadata = buildYouTubeMetadata({ originalTitle, creatorName: "Yugi2x" });
+    assert.equal(metadata.qualityPass, false, originalTitle);
+    assert.ok(metadata.qualityReason.length > 0);
+  }
+});
+
+test("makes otherwise similar titles distinct by including the verified creator", () => {
+  const first = buildYouTubeMetadata({
+    originalTitle: "Police chase goes wrong in GTA 6",
+    creatorName: "CreatorOne",
+    angle: "police",
+  });
+  const second = buildYouTubeMetadata({
+    originalTitle: "Police chase goes wrong in GTA 6",
+    creatorName: "CreatorTwo",
+    angle: "police",
+  });
+  assert.equal(first.qualityPass, true);
+  assert.equal(second.qualityPass, true);
+  assert.notEqual(first.title, second.title);
+  assert.ok(first.title.includes("CreatorOne"));
+  assert.ok(second.title.includes("CreatorTwo"));
+});
