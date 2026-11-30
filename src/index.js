@@ -197,6 +197,8 @@ async function ensureTwitchSchema(db){
  for(const [c,d] of [["twitch_clip_id","TEXT"],["twitch_broadcaster_id","TEXT"],["twitch_resolved_at","TEXT"],["twitch_game_id","TEXT"],["twitch_clip_duration","REAL"],["relevance_status","TEXT DEFAULT 'unknown'"]])await ensureColumn(db,"sources",c,d);
  await db.batch([
   db.prepare("CREATE INDEX IF NOT EXISTS idx_sources_twitch_clip_id ON sources(twitch_clip_id)"),
+  db.prepare("CREATE INDEX IF NOT EXISTS idx_sources_created_at ON sources(created_at DESC)"),
+  db.prepare("CREATE INDEX IF NOT EXISTS idx_shorts_drafts_created_at ON shorts_drafts(created_at DESC)"),
   db.prepare("CREATE INDEX IF NOT EXISTS idx_sources_source_url ON sources(source_url)"),
   db.prepare("CREATE INDEX IF NOT EXISTS idx_sources_platform_clip_broadcaster ON sources(platform,twitch_clip_id,twitch_broadcaster_id)"),
   db.prepare("CREATE INDEX IF NOT EXISTS idx_sources_platform_relevance_game_duration ON sources(platform,relevance_status,twitch_game_id,twitch_clip_duration)"),
@@ -754,7 +756,7 @@ async function prepareAll(db){
  if(sourceIds.length){
   const placeholders=sourceIds.map(()=>"?").join(",");
   const jobRows=(await db.prepare(
-   "SELECT source_id,id,status,last_error,created_at FROM jobs WHERE source_id IN ("+placeholders+") ORDER BY source_id ASC,created_at DESC"
+   "SELECT j.source_id,j.id,j.status,j.last_error,j.created_at FROM jobs j WHERE j.source_id IN ("+placeholders+") AND j.id=(SELECT j2.id FROM jobs j2 WHERE j2.source_id=j.source_id ORDER BY j2.created_at DESC,j2.id DESC LIMIT 1) ORDER BY j.source_id ASC"
   ).bind(...sourceIds).all()).results||[];
   for(const job of jobRows)if(!latestJobs.has(job.source_id))latestJobs.set(job.source_id,job);
  }
@@ -899,7 +901,7 @@ async function dispatchQueuedRenders(db,env,limit=MAX_AUTOMATIC_RENDERS_PER_CYCL
  const batch=result.batch||await db.prepare("SELECT id,status,target_min,target_max,max_attempts,attempts,pending,published,failed,eligible FROM render_batches WHERE id=?").bind(batchId).first();
  return{batch_id:batchId,batch_status:batch?.status||"unknown",target_minimum:batch?.target_min||Math.min(MIN_AUTOMATIC_PUBLISHES_PER_CYCLE,maxSuccesses),maximum_successes:batch?.target_max||maxSuccesses,eligible,attempted:result.attempted,dispatched:result.dispatched,already_existing:result.already_existing,dispatchErrors:result.dispatchErrors,not_attempted:Math.max(0,eligible-result.attempted),attempts_total:Number(batch?.attempts||0),pending:Number(batch?.pending||0),published:Number(batch?.published||0),failed:Number(batch?.failed||0),errors:result.errors};
 }
-async function getData(db){const sources=await db.prepare(`SELECT s.id,s.platform,s.source_url,s.creator_name,s.title,s.rights_status,s.relevance_status,s.twitch_game_id,s.twitch_broadcaster_id,a.score,a.media_quality_score,a.media_duration,a.source_width,a.source_height,a.source_fps,a.source_has_audio,a.silence_ratio,a.media_usable,a.scene_change_count,a.mean_volume_db,a.media_analyzed_at FROM sources s LEFT JOIN clip_analysis a ON a.source_id=s.id ORDER BY s.created_at DESC LIMIT 500`).all(),drafts=await db.prepare(`SELECT d.id,d.source_id,d.status,d.title,d.script,d.source_url,d.creator_name,d.created_at,s.rights_status,j.status AS job_status,j.output_key,j.package_url,j.last_error,j.youtube_status,j.youtube_url,j.thumbnail_status FROM shorts_drafts d JOIN sources s ON s.id=d.source_id LEFT JOIN jobs j ON j.source_id=d.source_id ORDER BY d.created_at DESC LIMIT 500`).all();return{sources:sources.results||[],drafts:drafts.results||[]};}
+async function getData(db){const sources=await db.prepare(`SELECT s.id,s.platform,s.source_url,s.creator_name,s.title,s.rights_status,s.relevance_status,s.twitch_game_id,s.twitch_broadcaster_id,a.score,a.media_quality_score,a.media_duration,a.source_width,a.source_height,a.source_fps,a.source_has_audio,a.silence_ratio,a.media_usable,a.scene_change_count,a.mean_volume_db,a.media_analyzed_at FROM sources s LEFT JOIN clip_analysis a ON a.source_id=s.id ORDER BY s.created_at DESC LIMIT 500`).all(),drafts=await db.prepare(`SELECT d.id,d.source_id,d.status,d.title,d.script,d.source_url,d.creator_name,d.created_at,s.rights_status,j.status AS job_status,j.output_key,j.package_url,j.last_error,j.youtube_status,j.youtube_url,j.thumbnail_status FROM shorts_drafts d JOIN sources s ON s.id=d.source_id LEFT JOIN jobs j ON j.id=(SELECT j2.id FROM jobs j2 WHERE j2.source_id=d.source_id ORDER BY j2.created_at DESC,j2.id DESC LIMIT 1) ORDER BY d.created_at DESC LIMIT 500`).all();return{sources:sources.results||[],drafts:drafts.results||[]};}
 // [initial-production] Deploy the refreshed Twitch API download pipeline and run one permission-gated first cycle.
 async function runScheduled(env,event){
  const started=Date.now();
