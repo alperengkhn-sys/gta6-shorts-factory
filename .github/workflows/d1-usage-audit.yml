@@ -1,0 +1,73 @@
+name: D1 Usage Audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/d1-usage-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vi-rush-d1-usage-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Query Cloudflare D1 top row-read queries
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +e
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Cloudflare account token secrets are not available to this workflow."
+            echo "## D1 usage audit" >> "$GITHUB_STEP_SUMMARY"
+            echo "Cloudflare account secrets are missing; no analytics were queried." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          npx --yes wrangler@latest d1 insights --sort-by=reads --time-period=7d --limit=20 --json > /tmp/d1-insights.json 2> /tmp/d1-insights.err
+          CODE=$?
+          if [ "$CODE" -ne 0 ]; then
+            echo "::warning::D1 insights query was unavailable. Check whether CLOUDFLARE_API_TOKEN includes Account Analytics:Read."
+            {
+              echo "## D1 usage audit"
+              echo
+              echo "Cloudflare did not return D1 query insights. The account token may lack Account Analytics:Read."
+              echo
+              echo '---'
+              tail -n 25 /tmp/d1-insights.err
+            } >> "$GITHUB_STEP_SUMMARY"
+            cat /tmp/d1-insights.err
+            exit 0
+          fi
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          raw = Path("/tmp/d1-insights.json").read_text(encoding="utf-8")
+          try:
+              data = json.loads(raw)
+          except json.JSONDecodeError:
+              print(raw[:12000])
+              raise SystemExit("D1 insights output was not valid JSON.")
+          print(json.dumps(data, indent=2)[:30000])
+          summary = ["## D1 top row-read queries (last 7 days)", "", "See the full JSON output in this run's logs.", ""]
+          rows = data if isinstance(data, list) else data.get("results", data.get("data", []))
+          if isinstance(rows, list) and rows:
+              summary += ["| Rank | Rows read | Rows written | Database | Query |", "|---:|---:|---:|---|---|"]
+              for i, item in enumerate(rows[:20], 1):
+                  if not isinstance(item, dict):
+                      continue
+                  query = str(item.get("query") or item.get("sql") or "").replace("|", "\\|").replace("\n", " ")[:180]
+                  summary.append("| {} | {} | {} | {} | {} |".format(
+                      i, item.get("totalRowsRead", item.get("rowsRead", item.get("rows_read", "?"))),
+                      item.get("totalRowsWritten", item.get("rowsWritten", item.get("rows_written", "?"))),
+                      item.get("databaseId", item.get("database_id", "?")), query))
+          else:
+              summary += ["No query rows were returned, or output shape differed. Inspect logs."]
+          import os
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("\n".join(summary) + "\n")
+          PY
