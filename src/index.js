@@ -721,7 +721,7 @@ async function renderCallback(request,env,db){
    await db.prepare("UPDATE render_batches SET pending=MAX(0,pending-1),published=published+?,failed=failed+?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(ok?1:0,ok?0:1,job.batch_id).run();
   }
   const beforeFill=await db.prepare("SELECT id,status FROM render_batches WHERE id=?").bind(job.batch_id).first();
-  if(beforeFill?.status==="active")await fillRenderBatch(db,env,job.batch_id);
+  if(beforeFill?.status==="active")await fillRenderBatch(db,env,job.batch_id,true);
   batch=await db.prepare("SELECT id,status,target_min,target_max,attempts,pending,published,failed,eligible FROM render_batches WHERE id=?").bind(job.batch_id).first();
  }
  return json({ok:true,status,media_analysis_saved:mediaSaved,late_recovered:lateRecovered,batch:batch||null});
