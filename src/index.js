@@ -1031,7 +1031,7 @@ if(path==="/api/permissions/revoke"&&method==="POST"){
 }
 if(path==="/api/discover"&&method==="POST"){await ensureSchema(env.DB);await ensureTwitchSchema(env.DB);return json(await discover(env.DB,env));}
 
-if(path==="/api/prepare"&&method==="POST"){await ensureSchema(env.DB);await ensureTwitchSchema(env.DB);let discovery;try{discovery=await discover(env.DB,env);}catch(error){discovery={error:String(error&&error.message||error).slice(0,500)};}const clipValidation=await resolveTwitchClips(env.DB,env,100);const prepared=await prepareAll(env.DB);const rendering=await dispatchQueuedRenders(env.DB,env,10,true);return json({...prepared,discovery,clip_validation:clipValidation,rendering});}
+if(path==="/api/prepare"&&method==="POST"){await ensureSchema(env.DB);const prepared=await prepareAll(env.DB);const rendering=await dispatchQueuedRenders(env.DB,env,10,false);return json({...prepared,rendering});}
 if(path==="/api/render/dispatch"&&method==="POST"){const data=await readBody(request);const result=await dispatchRender(env.DB,env,String(data.draft_id||""),data.evidence_reference,data.authorization_confirmation);return result.error?json({error:result.error},400):json(result);}
 if(path==="/api/source/quick"&&method==="POST"){
 if(!await authorized(request,env))return json({error:"Giriş gerekli."},401);
