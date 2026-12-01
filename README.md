@@ -69,8 +69,16 @@ The Worker runs **once daily at 04:00 UTC (07:00 Europe/Istanbul)**, after the C
 - `YOUTUBE_REFRESH_TOKEN`
 - `RENDER_WEBHOOK_SECRET`
 - `OPENAI_API_KEY` (used only where the configured editorial/visual review actually calls it)
+- Optional Instagram Reels: `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_USER_ID`, and repository variable `META_GRAPH_VERSION`
+- Optional TikTok inbox drafts: `TIKTOK_ACCESS_TOKEN` with the `video.upload` scope
 
 The current YouTube refresh-token test confirmed `youtube.upload`. That scope is sufficient for new video uploads and `thumbnails.set`; a missing `youtube.readonly` scope must not disable the new video's cover. Without read scope, the uploader waits 120 seconds before setting the cover; read scope enables exact processing-status polling. `youtube.force-ssl` and `yt-analytics.readonly` are optional for existing-video metadata edits and Analytics API reports and are not required for the new-video publishing flow.
+
+## Optional social destinations
+
+The render workflow can publish an Instagram Reel when the Instagram Login API credentials and publishing permission are configured. It can also upload a TikTok draft to the creator's inbox. TikTok public Direct Post is intentionally not enabled in the unattended batch: it requires an approved app and creator confirmation for each post. Full setup and legal prerequisites are documented in [Multi-platform and licensing](docs/MULTI-PLATFORM-AND-LICENSING.md).
+
+The current source queue is still rights-gated. A public Twitch clip is not a commercial redistribution licence, and Rockstar/Take-Two's general fan-use policy is non-commercial. Do not promise a 5–10 video daily result until the channel has a sufficient pool of sources cleared for the actual commercial use.
 
 ## Existing channel audit
 
