@@ -374,6 +374,19 @@ jobs:
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: python renderer/youtube_upload.py
+      - name: Publish optional Instagram Reel and upload TikTok inbox draft
+        id: social
+        if: always() && steps.task.outputs.noop != 'true' && steps.render.outputs.rejected != 'true' && steps.render.outcome == 'success' && steps.dedupe.outputs.already_published != 'true'
+        env:
+          PUBLIC_VIDEO_URL: ${{ steps.release.outputs.mp4_url }}
+          VIDEO_PATH: short.mp4
+          SHORT_TITLE: ${{ inputs.title || steps.task.outputs.title }}
+          SHORT_DESCRIPTION: ${{ inputs.description || steps.task.outputs.description }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
+          META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION }}
+          TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
+        run: python renderer/platform_publishers.py
       - name: Record successful YouTube upload to prevent duplicates
         if: startsWith(steps.youtube.outputs.upload_status, 'uploaded_') && steps.render.outputs.rejected != 'true'
         env:
@@ -440,6 +453,10 @@ jobs:
           YOUTUBE_URL: ${{ steps.youtube.outputs.video_url }}
           YOUTUBE_ERROR: ${{ steps.youtube.outputs.error }}
           THUMBNAIL_STATUS: ${{ steps.youtube.outputs.thumbnail_status }}
+          INSTAGRAM_STATUS: ${{ steps.social.outputs.instagram_status }}
+          INSTAGRAM_URL: ${{ steps.social.outputs.instagram_url }}
+          TIKTOK_STATUS: ${{ steps.social.outputs.tiktok_status }}
+          TIKTOK_URL: ${{ steps.social.outputs.tiktok_url }}
           ARTIFACT_URL: ${{ steps.release.outputs.mp4_url }}
           PACKAGE_URL: ${{ steps.release.outputs.package_url }}
           FALLBACK_ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
@@ -458,6 +475,10 @@ jobs:
             "youtube_status": os.environ.get("YOUTUBE_STATUS", "") or "not_configured",
             "youtube_url": os.environ.get("YOUTUBE_URL", ""),
             "thumbnail_status": os.environ.get("THUMBNAIL_STATUS", "") or "not_available",
+            "platforms": {
+              "instagram": {"status": os.environ.get("INSTAGRAM_STATUS", "") or "not_configured", "url": os.environ.get("INSTAGRAM_URL", "")},
+              "tiktok": {"status": os.environ.get("TIKTOK_STATUS", "") or "not_configured", "url": os.environ.get("TIKTOK_URL", "")}
+            },
             "error": os.environ.get("YOUTUBE_ERROR", "") or os.environ.get("RENDER_ERROR", "") or ("" if os.environ["RENDER_CONCLUSION"] == "success" else "GitHub Actions render failed; inspect the workflow run."),
             "artifact_url": os.environ.get("ARTIFACT_URL", "") or os.environ.get("FALLBACK_ARTIFACT_URL", ""),
             "package_url": os.environ.get("PACKAGE_URL", ""),
