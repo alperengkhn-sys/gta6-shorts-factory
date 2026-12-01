@@ -234,6 +234,10 @@ async function ensureSchema(db){
  await ensureColumn(db,"jobs","package_url","TEXT");
  await ensureColumn(db,"jobs","thumbnail_status","TEXT DEFAULT 'not_available'");
  await ensureColumn(db,"jobs","youtube_title","TEXT");
+ await ensureColumn(db,"jobs","instagram_status","TEXT DEFAULT 'not_configured'");
+ await ensureColumn(db,"jobs","instagram_url","TEXT");
+ await ensureColumn(db,"jobs","tiktok_status","TEXT DEFAULT 'not_configured'");
+ await ensureColumn(db,"jobs","tiktok_url","TEXT");
  await db.prepare(`CREATE TABLE IF NOT EXISTS creator_usage_permissions (
   broadcaster_id TEXT PRIMARY KEY,
   broadcaster_name TEXT NOT NULL,
@@ -680,6 +684,10 @@ async function renderCallback(request,env,db){
  if(!env.RENDER_WEBHOOK_SECRET||request.headers.get("X-Render-Secret")!==env.RENDER_WEBHOOK_SECRET)
   return json({error:"Webhook authentication failed."},401);
  const data=await readBody(request),jobId=String(data.job_id||"");
+ await ensureColumn(db,"jobs","instagram_status","TEXT DEFAULT 'not_configured'");
+ await ensureColumn(db,"jobs","instagram_url","TEXT");
+ await ensureColumn(db,"jobs","tiktok_status","TEXT DEFAULT 'not_configured'");
+ await ensureColumn(db,"jobs","tiktok_url","TEXT");
  if(!jobId)return json({error:"job_id required."},400);
  const job=await db.prepare("SELECT id,source_id,status,render_attempts,batch_id,last_error FROM jobs WHERE id=?").bind(jobId).first();
  if(!job)return json({error:"Job not found."},404);
@@ -712,7 +720,12 @@ async function renderCallback(request,env,db){
    mediaSaved=true;
   }
  }
- await db.prepare("UPDATE jobs SET status=?,output_key=?,package_url=?,youtube_url=?,youtube_status=?,thumbnail_status=?,editorial_note=?,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(status,output,packageUrl,youtubeUrl,youtubeStatus,thumbnailStatus,note,ok?null:note,jobId).run();
+ const platforms=data.platforms&&typeof data.platforms==="object"?data.platforms:{};
+ const instagram=platforms.instagram&&typeof platforms.instagram==="object"?platforms.instagram:{};
+ const tiktok=platforms.tiktok&&typeof platforms.tiktok==="object"?platforms.tiktok:{};
+ const instagramStatus=String(instagram.status||"not_configured").slice(0,40),instagramUrl=String(instagram.url||"").slice(0,1000);
+ const tiktokStatus=String(tiktok.status||"not_configured").slice(0,40),tiktokUrl=String(tiktok.url||"").slice(0,1000);
+ await db.prepare("UPDATE jobs SET status=?,output_key=?,package_url=?,youtube_url=?,youtube_status=?,thumbnail_status=?,instagram_status=?,instagram_url=?,tiktok_status=?,tiktok_url=?,editorial_note=?,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(status,output,packageUrl,youtubeUrl,youtubeStatus,thumbnailStatus,instagramStatus,instagramUrl,tiktokStatus,tiktokUrl,note,ok?null:note,jobId).run();
  await db.prepare("UPDATE shorts_drafts SET status=?,updated_at=CURRENT_TIMESTAMP WHERE source_id=?").bind(status,job.source_id).run();
  let batch=null;
  if(job.batch_id){
@@ -908,7 +921,7 @@ async function dispatchQueuedRenders(db,env,limit=MAX_AUTOMATIC_RENDERS_PER_CYCL
  const batch=result.batch||await db.prepare("SELECT id,status,target_min,target_max,max_attempts,attempts,pending,published,failed,eligible FROM render_batches WHERE id=?").bind(batchId).first();
  return{batch_id:batchId,batch_status:batch?.status||"unknown",target_minimum:batch?.target_min||Math.min(MIN_AUTOMATIC_PUBLISHES_PER_CYCLE,maxSuccesses),maximum_successes:batch?.target_max||maxSuccesses,eligible,attempted:result.attempted,dispatched:result.dispatched,already_existing:result.already_existing,dispatchErrors:result.dispatchErrors,not_attempted:Math.max(0,eligible-result.attempted),attempts_total:Number(batch?.attempts||0),pending:Number(batch?.pending||0),published:Number(batch?.published||0),failed:Number(batch?.failed||0),errors:result.errors};
 }
-async function getData(db){const sources=await db.prepare(`SELECT s.id,s.platform,s.source_url,s.creator_name,s.title,s.rights_status,s.relevance_status,s.twitch_game_id,s.twitch_broadcaster_id,a.score,a.media_quality_score,a.media_duration,a.source_width,a.source_height,a.source_fps,a.source_has_audio,a.silence_ratio,a.media_usable,a.scene_change_count,a.mean_volume_db,a.media_analyzed_at FROM sources s LEFT JOIN clip_analysis a ON a.source_id=s.id ORDER BY s.created_at DESC LIMIT 500`).all(),drafts=await db.prepare(`SELECT d.id,d.source_id,d.status,d.title,d.script,d.source_url,d.creator_name,d.created_at,s.rights_status,j.status AS job_status,j.output_key,j.package_url,j.last_error,j.youtube_status,j.youtube_url,j.thumbnail_status FROM shorts_drafts d JOIN sources s ON s.id=d.source_id LEFT JOIN jobs j ON j.id=(SELECT j2.id FROM jobs j2 WHERE j2.source_id=d.source_id ORDER BY j2.created_at DESC,j2.id DESC LIMIT 1) ORDER BY d.created_at DESC LIMIT 500`).all();return{sources:sources.results||[],drafts:drafts.results||[]};}
+async function getData(db){const sources=await db.prepare(`SELECT s.id,s.platform,s.source_url,s.creator_name,s.title,s.rights_status,s.relevance_status,s.twitch_game_id,s.twitch_broadcaster_id,a.score,a.media_quality_score,a.media_duration,a.source_width,a.source_height,a.source_fps,a.source_has_audio,a.silence_ratio,a.media_usable,a.scene_change_count,a.mean_volume_db,a.media_analyzed_at FROM sources s LEFT JOIN clip_analysis a ON a.source_id=s.id ORDER BY s.created_at DESC LIMIT 500`).all(),drafts=await db.prepare(`SELECT d.id,d.source_id,d.status,d.title,d.script,d.source_url,d.creator_name,d.created_at,s.rights_status,j.status AS job_status,j.output_key,j.package_url,j.last_error,j.youtube_status,j.youtube_url,j.thumbnail_status,j.instagram_status,j.instagram_url,j.tiktok_status,j.tiktok_url FROM shorts_drafts d JOIN sources s ON s.id=d.source_id LEFT JOIN jobs j ON j.id=(SELECT j2.id FROM jobs j2 WHERE j2.source_id=d.source_id ORDER BY j2.created_at DESC,j2.id DESC LIMIT 1) ORDER BY d.created_at DESC LIMIT 500`).all();return{sources:sources.results||[],drafts:drafts.results||[]};}
 // [initial-production] Deploy the refreshed Twitch API download pipeline and run one permission-gated first cycle.
 async function runScheduled(env,event){
  const started=Date.now();
