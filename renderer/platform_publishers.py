@@ -53,8 +53,11 @@ def http_json(url: str, *, method: str = "GET", token: str = "",
         raise RuntimeError("Platform returned invalid JSON.") from exc
     if not isinstance(data, dict):
         raise RuntimeError("Platform returned an unexpected response.")
-    if data.get("error"):
-        raise RuntimeError(str(data["error"])[:1200])
+    error = data.get("error")
+    if error:
+        # TikTok returns {"code":"ok","message":""} on successful API calls.
+        if not (isinstance(error, dict) and str(error.get("code", "")).lower() == "ok"):
+            raise RuntimeError(str(error)[:1200])
     return data
 
 
