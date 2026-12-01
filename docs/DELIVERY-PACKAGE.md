@@ -7,11 +7,11 @@ This archive is a source-and-branding snapshot of the current VI RUSH deployment
 - Discovery: public Twitch GTA VI category clips.
 - Editing: cloud-rendered vertical MP4, 1080×1920, H.264/AAC, source audio preserved, VI RUSH watermark and artwork, cover JPG.
 - Metadata: English clip-specific YouTube title, description, tags and hashtags.
-- Publishing: YouTube public upload through the channel's OAuth credentials.
-- Automation: one daily production cycle at 07:00 Türkiye time; no per-video dashboard approval.
+- Publishing: YouTube public upload through the channel's OAuth credentials; optional Instagram Reels publishing adapter; TikTok Upload-to-Inbox draft adapter.
+- Automation: one daily production cycle at 07:00 Türkiye time; no per-video dashboard approval for the existing YouTube path.
 - Protection: source de-duplication, visual fingerprinting, render-quality filters, and source/creator/game/audio rights checks.
 
-This delivery is the **VI RUSH / GTA VI configuration**, not a finished universal TikTok/Instagram/YouTube reseller edition. The only configured discovery and destination adapters are Twitch and YouTube.
+This delivery is still the **VI RUSH / GTA VI owner configuration**, not a finished universal multi-platform reseller product. Instagram needs its own Meta app, professional account, OAuth token and publishing permission. TikTok currently uploads drafts to the creator inbox; public Direct Post is deliberately not enabled because it requires an approved app and creator consent for each post. The commercial rights gate also remains active: a creator's permission does not replace a commercial game-footage licence.
 
 ## Deploying this exact VI RUSH copy
 
@@ -27,6 +27,6 @@ This delivery is the **VI RUSH / GTA VI configuration**, not a finished universa
 - `renderer/`: Python media processing, branding, YouTube upload and analytics helpers.
 - `.github/workflows/`: deployment, cloud rendering, validation and recovery workflows.
 - `branding/`: supplied VI RUSH channel graphics.
-- `docs/`: implementation and channel operating instructions.
+- `docs/`: implementation, platform prerequisites, licensing limits and channel operating instructions.
 - `tests/`: unit and policy tests.
 - `.github/published-clips/`: published-source markers for this channel.
