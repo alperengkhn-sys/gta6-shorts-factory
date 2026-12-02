@@ -78,6 +78,7 @@ export function isExcludedHighProfileGta6Channel(login) {
 export function isSmallCreatorProfile(profile, followerCount) {
   const login = String(profile?.login || "").trim();
   const broadcasterType = String(profile?.broadcaster_type ?? "").trim().toLowerCase();
+  if (followerCount === null || followerCount === undefined || followerCount === "") return false;
   const followers = Number(followerCount);
   if (!profile?.id || !login) return false;
   if (broadcasterType !== "" && broadcasterType !== "affiliate") return false;
