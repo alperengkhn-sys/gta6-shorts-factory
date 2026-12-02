@@ -79,6 +79,20 @@ The render workflow can publish an Instagram Reel when the Instagram Login API c
 
 The current source queue is still rights-gated. A public Twitch clip is not a commercial redistribution licence, and Rockstar/Take-Two's general fan-use policy is non-commercial. Do not promise a 5–10 video daily result until the channel has a sufficient pool of sources cleared for the actual commercial use.
 
+
+## Commercial software licensing
+
+The owner deployment hosts a vendor-controlled online license service at `https://gta6-shorts-engine.alperen-gkhn.workers.dev`. In the dashboard, use **VI RUSH COMMERCIAL LICENSE SERVER** to create a customer license, set its activation limit and optional expiry, and revoke it later. The full key is shown only once; the central D1 database stores a SHA-256 hash.
+
+For each customer installation, use `CUSTOMER-WRANGLER-EXAMPLE.toml` as the starting configuration, create a new Worker and D1 database, and set the Cloudflare secret `LICENSE_KEY` to the key issued in the vendor dashboard. Keep these vars:
+- `LICENSE_ENFORCEMENT = "true"`
+- `LICENSE_SERVER_ENABLED = "false"`
+- `LICENSE_API_URL = "https://gta6-shorts-engine.alperen-gkhn.workers.dev"`
+
+The buyer build checks the central service on first use and rechecks every ten minutes; the central service counts installations and supports revocation. Never ship a live customer key in a ZIP.
+
+This is online activation and revocation, not unbreakable DRM. A buyer who controls and rewrites their own copy can patch client-side checks; contract terms, vendor-hosted services and revocation are additional enforcement controls. See [Commercial license terms](docs/COMMERCIAL-LICENSE-TERMS.md).
+
 ## Existing channel audit
 
 Do not automatically delete, dispute, unlist or re-upload previously published videos. The new safeguards prevent future risky sources; they do not remove an existing Content ID claim or copyright strike.
