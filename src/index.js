@@ -1109,24 +1109,28 @@ if(path==="/api/system/production-readiness"&&method==="GET"){
  return json({version:VERSION,autoPublishEnabled:env.AUTO_PUBLISH_ENABLED==="true",counts:counts||{}});
 }
 if(path==="/api/licenses"&&method==="GET"){
+ if(env.LICENSE_SERVER_ENABLED!=="true")return json({error:"Lisans yönetimi yalnızca satıcı lisans sunucusunda kullanılabilir."},404);
  if(!await authorized(request,env))return json({error:"Giriş gerekli."},401);
  await ensureSchema(env.DB);
  const rows=await env.DB.prepare(`SELECT l.id,l.customer_label,l.plan,l.status,l.max_activations,l.expires_at,l.created_at,l.revoked_at,COUNT(CASE WHEN a.status='active' THEN 1 END) AS active_activations FROM software_licenses l LEFT JOIN software_license_activations a ON a.license_id=l.id GROUP BY l.id ORDER BY l.created_at DESC LIMIT 250`).all();
  return json({licenses:rows.results||[],product_code:LICENSE_PRODUCT_CODE});
 }
 if(path==="/api/licenses/create"&&method==="POST"){
+ if(env.LICENSE_SERVER_ENABLED!=="true")return json({error:"Lisans yönetimi yalnızca satıcı lisans sunucusunda kullanılabilir."},404);
  if(!await authorized(request,env))return json({error:"Giriş gerekli."},401);
  await ensureSchema(env.DB);
  const data=await readBody(request),customer=String(data.customer_label||"").trim().slice(0,160),plan=String(data.plan||"standard").trim().toLowerCase(),maxActivations=Number(data.max_activations??1),expiresAt=String(data.expires_at||"").trim();
  if(!customer)return json({error:"Müşteri adı zorunlu."},400);
  if(!["standard","studio","agency"].includes(plan))return json({error:"Geçersiz lisans planı."},400);
  if(!Number.isInteger(maxActivations)||maxActivations<1||maxActivations>100)return json({error:"Aktivasyon sınırı 1–100 arasında tam sayı olmalı."},400);
- if(expiresAt&&(!Number.isFinite(Date.parse(expiresAt))||Date.parse(expiresAt)<=Date.now()))return json({error:"Bitiş tarihi gelecekte olmalı."},400);
+ const expiryForValidation=/^\\d{4}-\\d{2}-\\d{2}$/.test(expiresAt)?expiresAt+"T23:59:59Z":expiresAt;
+ if(expiresAt&&(!Number.isFinite(Date.parse(expiryForValidation))||Date.parse(expiryForValidation)<=Date.now()))return json({error:"Bitiş tarihi gelecekte olmalı."},400);
  const licenseKey=newCommercialLicenseKey(),keyHash=await sha256Hex(licenseKey),id=crypto.randomUUID();
  await env.DB.prepare("INSERT INTO software_licenses(id,key_hash,product_code,customer_label,plan,status,max_activations,expires_at) VALUES(?,?,?,?,?,'active',?,?)").bind(id,keyHash,LICENSE_PRODUCT_CODE,customer,plan,maxActivations,expiresAt||null).run();
  return json({ok:true,license_id:id,license_key:licenseKey,customer_label:customer,plan,max_activations:maxActivations,expires_at:expiresAt||null,warning:"Bu anahtar yalnızca şimdi gösterilir. Müşteriye güvenli kanaldan ilet."});
 }
 if(path==="/api/licenses/revoke"&&method==="POST"){
+ if(env.LICENSE_SERVER_ENABLED!=="true")return json({error:"Lisans yönetimi yalnızca satıcı lisans sunucusunda kullanılabilir."},404);
  if(!await authorized(request,env))return json({error:"Giriş gerekli."},401);
  await ensureSchema(env.DB);
  const data=await readBody(request),id=String(data.license_id||"").trim();
