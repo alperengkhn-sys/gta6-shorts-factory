@@ -6,6 +6,8 @@ workers_dev = true
 [vars]
 # Automatic public publishing is enabled; the Worker enforces creator, game-footage and audio-rights gates before dispatch.
 AUTO_PUBLISH_ENABLED = "true"
+LICENSE_SERVER_ENABLED = "true"
+LICENSE_ENFORCEMENT = "false"
 
 [[d1_databases]]
 binding = "DB"
