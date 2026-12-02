@@ -1,4 +1,4 @@
-import { isSelfDeclaredWomanProfile, SOURCED_GTA6_WOMAN_CHANNELS } from "./streamer-priority.mjs";
+import { isSelfDeclaredWomanProfile, SOURCED_GTA6_WOMAN_CHANNELS, GTA6_DISCOVERY_CHANNEL_LOGINS, GTA6_DISCOVERY_CLIP_IDS, isExcludedHighProfileGta6Channel, isWithinDiscoveryReachLimit } from "./streamer-priority.mjs";
 import { buildYouTubeMetadata } from "./youtube-seo.mjs";
 import { LICENSE_PRODUCT_CODE, licenseState, canAllocateActivation } from "./license-policy.mjs";
 import { canAcceptRenderCallback, isRecoveredStaleJob } from "./render-callback-policy.mjs";
@@ -566,9 +566,13 @@ async function discover(db,env){
  let clips=0,saved=0,duplicates=0,refreshed_existing=0,filtered=0,short_duration=0,wrong_category=0,channel_fallback_clips=0;
  let female_streamers_found=0,female_clips_seen=0;
  let female_candidate_channels_checked=0,female_candidate_profiles_verified=0,female_candidate_clips_scanned=0,female_candidate_clips_added=0,female_candidate_lookup_errors=0;
+ let seeded_creator_channels_checked=0,seeded_creator_profiles_verified=0,seeded_creator_clips_scanned=0,seeded_creator_clips_added=0,seeded_creator_lookup_errors=0,seeded_clips_found=0,high_reach_filtered=0;
  const creators=new Map(),femaleMatched=[];
  async function saveClip(clip,creatorFallback=null,isFemaleSeed=false){
   clips++;
+  const creatorLogin=String(creatorFallback?.login||creatorFallback?.broadcaster_login||"").trim().toLowerCase();
+  if(isExcludedHighProfileGta6Channel(creatorLogin)){filtered++;return;}
+  if(!isWithinDiscoveryReachLimit(clip)){filtered++;high_reach_filtered++;return;}
   const clipDuration=Number(clip.duration||0);
   if(!Number.isFinite(clipDuration)||clipDuration<25){filtered++;short_duration++;return;}
   const title=clip.title||"Untitled clip";
@@ -599,8 +603,11 @@ async function discover(db,env){
  if(gameId){
   let cursor=null;
   const categoryClips=[],seenClipIds=new Set();
+  const discoveryEndedAt=new Date();
+  const discoveryStartedAt=new Date(discoveryEndedAt.getTime()-7*24*60*60*1000);
+  const discoveryWindow="&started_at="+encodeURIComponent(discoveryStartedAt.toISOString())+"&ended_at="+encodeURIComponent(discoveryEndedAt.toISOString());
   while(category_pages_scanned<10&&categoryClips.length<1000){
-   const pageUrl="https://api.twitch.tv/helix/clips?game_id="+encodeURIComponent(gameId)+"&first=100"+(cursor?"&after="+encodeURIComponent(cursor):"");
+   const pageUrl="https://api.twitch.tv/helix/clips?game_id="+encodeURIComponent(gameId)+"&first=100"+discoveryWindow+(cursor?"&after="+encodeURIComponent(cursor):"");
    const page=await twitchGetPage(pageUrl,env,token);
    for(const clip of page.items){
     const clipId=String(clip.id||"");
@@ -663,6 +670,47 @@ async function discover(db,env){
     female_candidate_lookup_errors++;
    }
   }
+  // User-supplied creator seeds are resolved through Twitch Helix every cycle.
+  // Their clips are still required to carry the exact GTA VI game_id.
+  seeded_creator_channels_checked=GTA6_DISCOVERY_CHANNEL_LOGINS.length;
+  const seedParams=new URLSearchParams();
+  for(const login of GTA6_DISCOVERY_CHANNEL_LOGINS)seedParams.append("login",login);
+  let seededProfiles=[];
+  try{
+   if(GTA6_DISCOVERY_CHANNEL_LOGINS.length)seededProfiles=await twitchGet("https://api.twitch.tv/helix/users?"+seedParams.toString(),env,token);
+  }catch(error){seeded_creator_lookup_errors++;}
+  const seededByLogin=new Map(seededProfiles.map(user=>[String(user.login||"").toLowerCase(),user]));
+  for(const login of GTA6_DISCOVERY_CHANNEL_LOGINS){
+   const profile=seededByLogin.get(String(login).toLowerCase());
+   if(!profile?.id)continue;
+   seeded_creator_profiles_verified++;
+   profiles.set(String(profile.id),profile);
+   try{
+    const seedPage=await twitchGetPage(
+     "https://api.twitch.tv/helix/clips?broadcaster_id="+encodeURIComponent(profile.id)+"&first=100"+discoveryWindow,
+     env,token
+    );
+    seeded_creator_clips_scanned+=seedPage.items.length;
+    const gtaClips=seedPage.items.filter(clip=>String(clip.game_id||"")===String(gameId));
+    if(gtaClips.length)priorityBroadcasterIds.add(String(profile.id));
+    for(const clip of gtaClips){
+     const clipId=String(clip.id||"");
+     if(!clipId||seenClipIds.has(clipId))continue;
+     seenClipIds.add(clipId);categoryClips.push(clip);seeded_creator_clips_added++;
+    }
+   }catch(error){seeded_creator_lookup_errors++;}
+  }
+  // Resolve the exact clip URL supplied by the channel owner of this project;
+  // it is a discovery seed only and does not mark creator reuse rights as granted.
+  for(const clipId of GTA6_DISCOVERY_CLIP_IDS){
+   try{
+    const seededClipRows=await twitchGet("https://api.twitch.tv/helix/clips?id="+encodeURIComponent(clipId),env,token);
+    for(const clip of seededClipRows){
+     if(!clip?.id||seenClipIds.has(String(clip.id)))continue;
+     seenClipIds.add(String(clip.id));categoryClips.push(clip);seeded_clips_found++;
+    }
+   }catch(error){seeded_creator_lookup_errors++;}
+  }
   for(const [id,profile] of profiles){
    if(isSelfDeclaredWomanProfile(profile))priorityBroadcasterIds.add(id);
   }
@@ -674,7 +722,8 @@ async function discover(db,env){
   const orderedClips=categoryClips.map((clip,index)=>({clip,index})).sort((a,b)=>{
    const aPriority=priorityBroadcasterIds.has(String(a.clip.broadcaster_id||""))?1:0;
    const bPriority=priorityBroadcasterIds.has(String(b.clip.broadcaster_id||""))?1:0;
-   return bPriority-aPriority||a.index-b.index;
+   const aReach=Number(a.clip.view_count||0),bReach=Number(b.clip.view_count||0);
+   return bPriority-aPriority||aReach-bReach||a.index-b.index;
   });
   for(const item of orderedClips){
    const profile=profiles.get(String(item.clip.broadcaster_id||""))||null;
@@ -695,7 +744,7 @@ async function discover(db,env){
    for(const clip of items){channel_fallback_clips++;await saveClip(clip,creator);}
   }
  }
- return{creators:creators.size,clips,saved,duplicates,refreshed_existing,filtered,short_duration,wrong_category,channel_fallback_clips,female_streamers_found,female_streamers_matched:femaleMatched,female_clips_seen,category_pages_scanned,category_clips_scanned,profile_lookup_errors,female_candidate_channels_checked,female_candidate_profiles_verified,female_candidate_clips_scanned,female_candidate_clips_added,female_candidate_lookup_errors,game_id:gameId||null};
+ return{creators:creators.size,clips,saved,duplicates,refreshed_existing,filtered,short_duration,wrong_category,high_reach_filtered,channel_fallback_clips,female_streamers_found,female_streamers_matched:femaleMatched,female_clips_seen,category_pages_scanned,category_clips_scanned,profile_lookup_errors,female_candidate_channels_checked,female_candidate_profiles_verified,female_candidate_clips_scanned,female_candidate_clips_added,female_candidate_lookup_errors,seeded_creator_channels_checked,seeded_creator_profiles_verified,seeded_creator_clips_scanned,seeded_creator_clips_added,seeded_creator_lookup_errors,seeded_clips_found,discovery_window_days:7,max_discovery_clip_views:30000,game_id:gameId||null};
 }
 function makeEditorialPackage(source){const originalTitle=String(source.title||"GTA VI Moment").trim(),clean=originalTitle.replace(/\s+/g," ").slice(0,110),t=clean.toLowerCase();let angle="moment",hook="This GTA 6 moment deserves a closer look.",narration="The title points to an interesting GTA 6 moment. Watch the sequence closely, notice the details, and decide what stands out most to you.",captions=["A GTA 6 MOMENT WORTH WATCHING","LOOK CLOSELY","WHAT STOOD OUT TO YOU?"],question="What would you have noticed first?";
 const rules=[{keys:["crash","car accident","collision","wreck","drift"],angle:"vehicle",hook:"One moment can change the whole drive in GTA 6.",narration:"This title points to a driving moment in GTA 6. Pay attention to the timing, the movement, and what happens around the vehicle. Would you have handled it differently?",captions:["GTA 6 DRIVING MOMENT","WATCH THE TIMING","HOW WOULD YOU REACT?"],question:"Would you have avoided it?"},{keys:["police","cop","cops","pd","shootout","gunfight","law enforcement","wanted","arrest","chase"],angle:"police",hook:"A GTA 6 police moment you don't want to miss.",narration:"This clip title suggests a police encounter in GTA 6. Watch how the situation develops and look for the detail that changes the moment. What would your next move be?",captions:["GTA 6 POLICE MOMENT","WATCH WHAT HAPPENS","WHAT'S YOUR NEXT MOVE?"],question:"Would you run or stay?"},{keys:["funny","laugh","hilarious","fail","embarrassing"],angle:"comedy",hook:"GTA 6 moments like this are hard to predict.",narration:"The title frames this as a funny GTA 6 moment. The fun is in the timing, so watch the full sequence before deciding what makes it work. Which part got you?",captions:["GTA 6 FUNNY MOMENT","THE TIMING IS EVERYTHING","DID YOU LAUGH?"],question:"Which part was funniest?"},{keys:["secret","hidden","easter egg","mystery"],angle:"discovery",hook:"Could this be a detail worth looking for in GTA 6?",narration:"This title points toward a possible hidden detail or mystery. Take a close look at what the clip actually shows and decide whether it reveals something easy to miss.",captions:["GTA 6 DETAIL TO CHECK","LOOK CLOSER","DID YOU SPOT IT?"],question:"Did you notice it immediately?"},{keys:["explosion","explode","bomb","fire"],angle:"explosion",hook:"Keep your eyes on this GTA 6 moment.",narration:"The title suggests an explosive moment in GTA 6. Watch the full sequence and pay attention to the build-up and timing. What detail stood out to you?",captions:["GTA 6 ACTION MOMENT","WATCH THE BUILD-UP","WHAT STOOD OUT?"],question:"Did you expect that?"},{keys:["fight","punch","battle","combat","attack"],angle:"combat",hook:"A split-second decision can change a GTA 6 fight.",narration:"This title suggests a combat moment. Watch the positioning and timing, then decide what move made the biggest difference. What would you have done?",captions:["GTA 6 COMBAT MOMENT","WATCH THE TIMING","YOUR NEXT MOVE?"],question:"Which move would you choose?"},{keys:["graphic","detail","realistic","realism","physics"],angle:"detail",hook:"This is the kind of GTA 6 detail worth examining.",narration:"The title draws attention to a visual or gameplay detail. Look closely at the actual footage and decide what makes this moment interesting. Is this the kind of detail you want to see more often?",captions:["GTA 6 DETAIL CHECK","LOOK AT THE SMALL THINGS","DID YOU NOTICE?"],question:"Would you like more details like this?"},{keys:["mission","heist","robbery"],angle:"mission",hook:"Every decision matters in a GTA 6 mission.",narration:"This title points to a mission or heist-related moment. Follow the sequence and pay attention to the choices being made. What would your approach have been?",captions:["GTA 6 MISSION MOMENT","WATCH THE DECISIONS","WHAT'S YOUR PLAN?"],question:"How would you approach it?"},{keys:["character","lucia","jason"],angle:"character",hook:"Let's take a closer look at this GTA 6 character moment.",narration:"The title points to a character-focused moment in GTA 6. Pay attention to the presentation and the details visible in the clip. What stands out most to you?",captions:["GTA 6 CHARACTER MOMENT","WATCH THE DETAILS","WHO STOOD OUT?"],question:"Which character interests you most?"}];
