@@ -1123,7 +1123,7 @@ if(path==="/api/licenses/create"&&method==="POST"){
  if(!customer)return json({error:"Müşteri adı zorunlu."},400);
  if(!["standard","studio","agency"].includes(plan))return json({error:"Geçersiz lisans planı."},400);
  if(!Number.isInteger(maxActivations)||maxActivations<1||maxActivations>100)return json({error:"Aktivasyon sınırı 1–100 arasında tam sayı olmalı."},400);
- const expiryForValidation=/^\\d{4}-\\d{2}-\\d{2}$/.test(expiresAt)?expiresAt+"T23:59:59Z":expiresAt;
+ const expiryForValidation=/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)?expiresAt+"T23:59:59Z":expiresAt;
  if(expiresAt&&(!Number.isFinite(Date.parse(expiryForValidation))||Date.parse(expiryForValidation)<=Date.now()))return json({error:"Bitiş tarihi gelecekte olmalı."},400);
  const licenseKey=newCommercialLicenseKey(),keyHash=await sha256Hex(licenseKey),id=crypto.randomUUID();
  await env.DB.prepare("INSERT INTO software_licenses(id,key_hash,product_code,customer_label,plan,status,max_activations,expires_at) VALUES(?,?,?,?,?,'active',?,?)").bind(id,keyHash,LICENSE_PRODUCT_CODE,customer,plan,maxActivations,expiresAt||null).run();
