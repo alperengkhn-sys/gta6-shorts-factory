@@ -34,6 +34,12 @@ The batch targets 5–10 successful posts and can replace failed candidates, but
 
 ## Commercial reseller licensing
 
-A ZIP containing source code cannot be made tamper-proof: a recipient who can edit and deploy the source can remove a client-side licence check. A meaningful anti-resale design needs a vendor-controlled, separately hosted licensing service, signed customer entitlements, server-side entitlement checks for hosted services, purchase terms, and operational control of the signing key. Do not market a source ZIP alone as uncopyable or as strong DRM.
+The owner Worker now contains a vendor-side online activation service:
 
-The current VI RUSH deployment is the owner-operated GTA VI + Twitch + YouTube configuration, with an optional Instagram adapter. The Instagram adapter is not a pre-approved app, token, account, or finished hosted SaaS product. Each customer must authorize their own Instagram account, and the vendor must operate the licence service independently of the buyer's installation.
+- License keys are generated with 192 bits of random entropy; only SHA-256 hashes are stored in the central D1 database.
+- Each license has a product code, customer label, plan, expiry date and maximum active installation count.
+- Customer Workers call the vendor endpoint over HTTPS. The vendor records installation IDs, rejects activation-limit overflow, checks expiry, and supports central revocation.
+- A dashboard panel creates and lists licences. The full key is displayed only once.
+- The clean package contains a customer Worker configuration template. Each buyer must create their own Worker/D1 resources and set their issued key as a Cloudflare secret.
+
+The activation service is not unbreakable DRM. A customer who controls the source code and their own Worker can patch out a client-side check. Do not promise an uncopyable ZIP. Practical enforcement comes from the vendor-hosted license authority, contract terms, hosted rendering/update services and revocation of central access. Use [Commercial license terms](COMMERCIAL-LICENSE-TERMS.md) with the sale.
