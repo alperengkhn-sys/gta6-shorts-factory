@@ -397,7 +397,7 @@ function b64ToBytes(s){const raw=atob(s),out=new Uint8Array(raw.length);for(let 
 async function encryptSecret(value,env){const iv=crypto.getRandomValues(new Uint8Array(12)),key=await deriveTokenKey(env),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(String(value)));return bytesToB64(iv)+"."+bytesToB64(new Uint8Array(cipher));}
 async function decryptSecret(value,env){const[iv,cipher]=String(value||"").split(".");if(!iv||!cipher)throw new Error("Şifreli Twitch token verisi bozuk.");const key=await deriveTokenKey(env),plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64ToBytes(iv)},key,b64ToBytes(cipher));return new TextDecoder().decode(plain);}
 function twitchRedirectUri(request){return new URL("/auth/twitch/callback",request.url).toString();}
-async function createTwitchOAuthUrl(request,env){const state=uid();await env.DB.prepare("INSERT INTO twitch_oauth_states(state,expires_at) VALUES(?,?)").bind(state,Date.now()+600000).run();const params=new URLSearchParams({client_id:env.TWITCH_CLIENT_ID,redirect_uri:twitchRedirectUri(request),response_type:"code",scope:"editor:manage:clips channel:manage:clips moderator:read:followers",state});return"https://id.twitch.tv/oauth2/authorize?"+params.toString();}
+async function createTwitchOAuthUrl(request,env){const state=uid();await env.DB.prepare("INSERT INTO twitch_oauth_states(state,expires_at) VALUES(?,?)").bind(state,Date.now()+600000).run();const params=new URLSearchParams({client_id:env.TWITCH_CLIENT_ID,redirect_uri:twitchRedirectUri(request),response_type:"code",scope:"editor:manage:clips channel:manage:clips",state});return"https://id.twitch.tv/oauth2/authorize?"+params.toString();}
 async function exchangeTwitchCode(code,request,env){const response=await fetch("https://id.twitch.tv/oauth2/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:env.TWITCH_CLIENT_ID,client_secret:env.TWITCH_CLIENT_SECRET,code,grant_type:"authorization_code",redirect_uri:twitchRedirectUri(request)})}),data=await response.json();if(!response.ok||!data.access_token||!data.refresh_token)throw new Error("Twitch OAuth token alınamadı: "+(data.message||data.error||response.status));return data;}
 async function twitchValidate(accessToken){const response=await fetch("https://id.twitch.tv/oauth2/validate",{headers:{Authorization:"OAuth "+accessToken}}),data=await response.json();if(!response.ok||!data.user_id)throw new Error("Twitch token doğrulanamadı.");return data;}
 async function twitchUser(accessToken,env){const data=await twitchGet("https://api.twitch.tv/helix/users",env,accessToken);return data[0]||null;}
@@ -575,6 +575,7 @@ async function getCreatorFollowerCount(db,env,userToken,broadcasterId,broadcaste
    headers:{"Client-Id":env.TWITCH_CLIENT_ID,"Authorization":"Bearer "+userToken}
   });
   const payload=await response.json();
+  if(payload.total===null||payload.total===undefined)throw new Error("Twitch did not return a public follower total.");
   const followers=Number(payload.total);
   if(!response.ok||!Number.isFinite(followers)||followers<0)throw new Error(payload.message||("Twitch follower count HTTP "+response.status));
   await db.prepare("INSERT INTO twitch_creator_reach(broadcaster_id,broadcaster_name,follower_count,status,reason,checked_at) VALUES(?,?,?,'ok',NULL,CURRENT_TIMESTAMP) ON CONFLICT(broadcaster_id) DO UPDATE SET broadcaster_name=excluded.broadcaster_name,follower_count=excluded.follower_count,status='ok',reason=NULL,checked_at=CURRENT_TIMESTAMP")
@@ -768,7 +769,7 @@ async function discover(db,env){
    const views=Number(clip.view_count),current=reachCandidates.get(id);
    if(!current||views<current.views)reachCandidates.set(id,{profile,views});
   }
-  const orderedReachCandidates=[...reachCandidates.entries()].sort((a,b)=>a[1].views-b[1].views).slice(0,60);
+  const orderedReachCandidates=[...reachCandidates.entries()].sort((a,b)=>a[1].views-b[1].views).slice(0,16);
   const smallCreatorFollowersById=new Map(),smallCreatorIds=new Set();
   if(followerAuth){
    for(let i=0;i<orderedReachCandidates.length;i+=8){
@@ -817,7 +818,7 @@ async function discover(db,env){
   }
   const fallbackEnd=new Date(),fallbackStart=new Date(fallbackEnd.getTime()-7*24*60*60*1000);
   const fallbackWindow="&started_at="+encodeURIComponent(fallbackStart.toISOString())+"&ended_at="+encodeURIComponent(fallbackEnd.toISOString());
-  for(const creator of Array.from(channels.values()).slice(0,30)){
+  for(const creator of Array.from(channels.values()).slice(0,6)){
    const users=await twitchGet("https://api.twitch.tv/helix/users?id="+encodeURIComponent(creator.id),env,token),profile=users[0];
    if(!profile||isExcludedHighProfileGta6Channel(profile.login))continue;
    const followers=await getCreatorFollowerCount(db,env,followerAuth,profile.id,profile.display_name||profile.login);
