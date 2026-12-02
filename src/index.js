@@ -347,7 +347,7 @@ async function getInstallationId(db){
 async function verifyInstalledCommercialLicense(env){
  if(env.LICENSE_ENFORCEMENT!=="true")return {ok:true,mode:"owner"};
  if(!env.DB)return {ok:false,reason:"license_database_missing"};
- const base=String(env.LICENSE_API_URL||"").trim().replace(/\\/$/,"");
+ const base=String(env.LICENSE_API_URL||"").trim().replace(/\/$/,"");
  const key=String(env.LICENSE_KEY||"").trim();
  if(!base.startsWith("https://")||!key)return {ok:false,reason:"license_configuration_missing"};
  await ensureSchema(env.DB);
