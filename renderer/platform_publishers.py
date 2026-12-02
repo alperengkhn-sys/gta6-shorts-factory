@@ -132,7 +132,7 @@ def main() -> int:
     # Keep the legacy callback field inactive; no TikTok API request is made.
     out("tiktok_status", "not_configured")
     out("tiktok_url", "")
-    out("social_results_json", json.dumps(results, separators=(",", ":"))))
+    out("social_results_json", json.dumps(results, separators=(",", ":")))
     # An optional destination must not undo a successful YouTube upload.
     if errors:
         print("OPTIONAL_SOCIAL_DESTINATION_ERRORS: " + " | ".join(errors), flush=True)
