@@ -109,3 +109,8 @@ The detailed 53-video audit sequence, 10-point pre-publish checklist, 20 title e
 - Historical visual fingerprint audit: `.github/workflows/backfill-published-fingerprints.yml`
 
 Preserve all existing D1 records, including imported Twitch sources. Schema changes must be additive. Never commit API keys, tokens, cookies or temporary media URLs.
+
+
+## Small-creator Twitch discovery
+
+The GTA VI discovery pipeline only considers clips created in the last 7 days from Twitch channels whose broadcaster type is blank or Affiliate (Partner channels are excluded). Each channel's aggregate follower count is checked through Twitch Helix; channels above 100,000 followers, or whose follower count cannot be verified, are rejected. Candidate clips are capped at 15,000 views, and no more than two clips per channel are admitted per discovery cycle. Each source must still pass the separate creator reuse, game-footage, audio/music, quality, and YouTube policy checks before rendering or public upload. These reach filters reduce large-channel exposure but do not grant copyright permission or guarantee immunity from claims.
