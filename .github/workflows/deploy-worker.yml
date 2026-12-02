@@ -53,6 +53,21 @@ jobs:
           done
           echo "::error::Expected Worker $EXPECTED with automatic public publishing enabled was not observed after propagation retries."
           exit 1
+      - name: Verify vendor license endpoint and public denial path
+        run: |
+          set -euo pipefail
+          PAYLOAD='{"license_key":"VI-RUSH-000000000000000000000000000000000000000000000000","installation_id":"ci-license-check-00000001","product_code":"VI-RUSH-FACTORY","product_version":"CI"}'
+          CODE="$(curl --silent --show-error --max-time 20 -o /tmp/license-response.json -w '%{http_code}' -X POST \
+            "https://gta6-shorts-engine.alperen-gkhn.workers.dev/api/licenses/verify" \
+            -H "Content-Type: application/json" --data "$PAYLOAD")"
+          python - "$CODE" <<'PY'
+          import json, sys
+          code = int(sys.argv[1])
+          body = json.load(open("/tmp/license-response.json", encoding="utf-8"))
+          assert code == 403, (code, body)
+          assert body.get("reason") == "license_not_found", body
+          print("Vendor license API is online; unknown keys are denied.")
+          PY
       - name: Verify daily automatic publishing configuration
         run: |
           python - <<'PY'
