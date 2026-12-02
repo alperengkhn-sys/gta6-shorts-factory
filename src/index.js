@@ -1,4 +1,4 @@
-import { isSelfDeclaredWomanProfile, SOURCED_GTA6_WOMAN_CHANNELS, GTA6_DISCOVERY_CHANNEL_LOGINS, GTA6_DISCOVERY_CLIP_IDS, isExcludedHighProfileGta6Channel, isWithinDiscoveryReachLimit } from "./streamer-priority.mjs";
+import { isSelfDeclaredWomanProfile, SOURCED_GTA6_WOMAN_CHANNELS, GTA6_DISCOVERY_CHANNEL_LOGINS, GTA6_DISCOVERY_CLIP_IDS, isExcludedHighProfileGta6Channel, isSmallCreatorProfile, isWithinDiscoveryReachLimit, MAX_SMALL_CREATOR_FOLLOWERS, MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE, MAX_DISCOVERY_CLIP_VIEWS } from "./streamer-priority.mjs";
 import { buildYouTubeMetadata } from "./youtube-seo.mjs";
 import { LICENSE_PRODUCT_CODE, licenseState, canAllocateActivation } from "./license-policy.mjs";
 import { canAcceptRenderCallback, isRecoveredStaleJob } from "./render-callback-policy.mjs";
@@ -242,7 +242,8 @@ async function ensureTwitchSchema(db){
  await db.prepare(`CREATE TABLE IF NOT EXISTS twitch_clip_access (source_id TEXT PRIMARY KEY,clip_id TEXT,broadcaster_id TEXT,broadcaster_name TEXT,access_status TEXT NOT NULL DEFAULT 'unresolved',reason TEXT,checked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
  await ensureColumn(db,"twitch_clip_access","download_url","TEXT");
  await db.prepare(`CREATE TABLE IF NOT EXISTS twitch_broadcaster_access (broadcaster_id TEXT PRIMARY KEY,broadcaster_name TEXT,access_status TEXT NOT NULL DEFAULT 'unknown',reason TEXT,checked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
- for(const [c,d] of [["twitch_clip_id","TEXT"],["twitch_broadcaster_id","TEXT"],["twitch_resolved_at","TEXT"],["twitch_game_id","TEXT"],["twitch_clip_duration","REAL"],["relevance_status","TEXT DEFAULT 'unknown'"]])await ensureColumn(db,"sources",c,d);
+ await db.prepare(`CREATE TABLE IF NOT EXISTS twitch_creator_reach (broadcaster_id TEXT PRIMARY KEY,broadcaster_name TEXT,follower_count INTEGER,status TEXT NOT NULL DEFAULT 'unknown',reason TEXT,checked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+ for(const [c,d] of [["twitch_clip_id","TEXT"],["twitch_broadcaster_id","TEXT"],["twitch_resolved_at","TEXT"],["twitch_game_id","TEXT"],["twitch_clip_duration","REAL"],["relevance_status","TEXT DEFAULT 'unknown'"],["small_creator_verified","INTEGER NOT NULL DEFAULT 0"],["twitch_creator_followers","INTEGER"]])await ensureColumn(db,"sources",c,d);
  await db.batch([
   db.prepare("CREATE INDEX IF NOT EXISTS idx_sources_twitch_clip_id ON sources(twitch_clip_id)"),
   db.prepare("CREATE INDEX IF NOT EXISTS idx_sources_created_at ON sources(created_at DESC)"),
@@ -320,6 +321,8 @@ async function ensureSchema(db){
  await ensureColumn(db,"creator_usage_permissions","audio_rights_evidence","TEXT");
  await ensureColumn(db,"creator_usage_permissions","audio_rights_confirmed","INTEGER NOT NULL DEFAULT 0");
  await ensureColumn(db,"sources","twitch_broadcaster_id","TEXT");
+ await ensureColumn(db,"sources","small_creator_verified","INTEGER NOT NULL DEFAULT 0");
+ await ensureColumn(db,"sources","twitch_creator_followers","INTEGER");
 
 }
 function cookieValue(request){const list=(request.headers.get("Cookie")||"").split(";"),found=list.find(x=>x.trim().startsWith("gta6_session="));return found?found.trim().slice(13):"";}
@@ -394,7 +397,7 @@ function b64ToBytes(s){const raw=atob(s),out=new Uint8Array(raw.length);for(let 
 async function encryptSecret(value,env){const iv=crypto.getRandomValues(new Uint8Array(12)),key=await deriveTokenKey(env),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(String(value)));return bytesToB64(iv)+"."+bytesToB64(new Uint8Array(cipher));}
 async function decryptSecret(value,env){const[iv,cipher]=String(value||"").split(".");if(!iv||!cipher)throw new Error("Şifreli Twitch token verisi bozuk.");const key=await deriveTokenKey(env),plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64ToBytes(iv)},key,b64ToBytes(cipher));return new TextDecoder().decode(plain);}
 function twitchRedirectUri(request){return new URL("/auth/twitch/callback",request.url).toString();}
-async function createTwitchOAuthUrl(request,env){const state=uid();await env.DB.prepare("INSERT INTO twitch_oauth_states(state,expires_at) VALUES(?,?)").bind(state,Date.now()+600000).run();const params=new URLSearchParams({client_id:env.TWITCH_CLIENT_ID,redirect_uri:twitchRedirectUri(request),response_type:"code",scope:"editor:manage:clips channel:manage:clips",state});return"https://id.twitch.tv/oauth2/authorize?"+params.toString();}
+async function createTwitchOAuthUrl(request,env){const state=uid();await env.DB.prepare("INSERT INTO twitch_oauth_states(state,expires_at) VALUES(?,?)").bind(state,Date.now()+600000).run();const params=new URLSearchParams({client_id:env.TWITCH_CLIENT_ID,redirect_uri:twitchRedirectUri(request),response_type:"code",scope:"editor:manage:clips channel:manage:clips moderator:read:followers",state});return"https://id.twitch.tv/oauth2/authorize?"+params.toString();}
 async function exchangeTwitchCode(code,request,env){const response=await fetch("https://id.twitch.tv/oauth2/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:env.TWITCH_CLIENT_ID,client_secret:env.TWITCH_CLIENT_SECRET,code,grant_type:"authorization_code",redirect_uri:twitchRedirectUri(request)})}),data=await response.json();if(!response.ok||!data.access_token||!data.refresh_token)throw new Error("Twitch OAuth token alınamadı: "+(data.message||data.error||response.status));return data;}
 async function twitchValidate(accessToken){const response=await fetch("https://id.twitch.tv/oauth2/validate",{headers:{Authorization:"OAuth "+accessToken}}),data=await response.json();if(!response.ok||!data.user_id)throw new Error("Twitch token doğrulanamadı.");return data;}
 async function twitchUser(accessToken,env){const data=await twitchGet("https://api.twitch.tv/helix/users",env,accessToken);return data[0]||null;}
@@ -554,6 +557,37 @@ async function checkTwitchDownloads(db,env,limit=6){
 }
 async function twitchToken(env){if(!env.TWITCH_CLIENT_ID||!env.TWITCH_CLIENT_SECRET)throw new Error("Twitch API secrets eksik.");const response=await fetch("https://id.twitch.tv/oauth2/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:env.TWITCH_CLIENT_ID,client_secret:env.TWITCH_CLIENT_SECRET,grant_type:"client_credentials"})}),data=await response.json();if(!response.ok||!data.access_token)throw new Error("Twitch kimlik doğrulaması başarısız.");return data.access_token;}
 async function twitchGet(url,env,token){const response=await fetch(url,{headers:{"Client-Id":env.TWITCH_CLIENT_ID,"Authorization":"Bearer "+token}}),data=await response.json();if(!response.ok)throw new Error("Twitch API: "+(data.message||response.status));return data.data||[];}
+
+async function getCreatorFollowerCount(db,env,userToken,broadcasterId,broadcasterName=""){
+ const id=String(broadcasterId||"");
+ if(!id||!userToken)return null;
+ const cached=await db.prepare("SELECT follower_count,status,checked_at FROM twitch_creator_reach WHERE broadcaster_id=?").bind(id).first();
+ if(cached?.status==="ok"&&cached.follower_count!==null&&cached.follower_count!==undefined){
+  const fresh=await db.prepare("SELECT CASE WHEN datetime(?)>datetime('now','-24 hours') THEN 1 ELSE 0 END AS fresh").bind(cached.checked_at).first();
+  if(Number(fresh?.fresh)===1)return Number(cached.follower_count);
+ }
+ if(cached?.status==="unavailable"){
+  const fresh=await db.prepare("SELECT CASE WHEN datetime(?)>datetime('now','-30 minutes') THEN 1 ELSE 0 END AS fresh").bind(cached.checked_at).first();
+  if(Number(fresh?.fresh)===1)return null;
+ }
+ try{
+  const response=await fetch("https://api.twitch.tv/helix/channels/followers?broadcaster_id="+encodeURIComponent(id),{
+   headers:{"Client-Id":env.TWITCH_CLIENT_ID,"Authorization":"Bearer "+userToken}
+  });
+  const payload=await response.json();
+  const followers=Number(payload.total);
+  if(!response.ok||!Number.isFinite(followers)||followers<0)throw new Error(payload.message||("Twitch follower count HTTP "+response.status));
+  await db.prepare("INSERT INTO twitch_creator_reach(broadcaster_id,broadcaster_name,follower_count,status,reason,checked_at) VALUES(?,?,?,'ok',NULL,CURRENT_TIMESTAMP) ON CONFLICT(broadcaster_id) DO UPDATE SET broadcaster_name=excluded.broadcaster_name,follower_count=excluded.follower_count,status='ok',reason=NULL,checked_at=CURRENT_TIMESTAMP")
+   .bind(id,String(broadcasterName||"").slice(0,120),Math.round(followers)).run();
+  return Math.round(followers);
+ }catch(error){
+  const reason=String(error?.message||error).slice(0,300);
+  await db.prepare("INSERT INTO twitch_creator_reach(broadcaster_id,broadcaster_name,follower_count,status,reason,checked_at) VALUES(?,?,NULL,'unavailable',?,CURRENT_TIMESTAMP) ON CONFLICT(broadcaster_id) DO UPDATE SET broadcaster_name=excluded.broadcaster_name,status='unavailable',reason=excluded.reason,checked_at=CURRENT_TIMESTAMP")
+   .bind(id,String(broadcasterName||"").slice(0,120),reason).run();
+  return null;
+ }
+}
+
 async function twitchGetPage(url,env,token){
  const response=await fetch(url,{headers:{"Client-Id":env.TWITCH_CLIENT_ID,"Authorization":"Bearer "+token}});
  const data=await response.json();
