@@ -1244,6 +1244,7 @@ if(path==="/api/system/production-readiness"&&method==="GET"){
  const renderSecretAuthorized=!!env.RENDER_WEBHOOK_SECRET&&request.headers.get("X-Render-Secret")===env.RENDER_WEBHOOK_SECRET;
  if(!renderSecretAuthorized&&!await authorized(request,env))return json({error:"Giriş gerekli."},401);
  if(!env.DB)return json({error:"D1 DB binding bulunamadı."},500);
+ await ensureSchema(env.DB);await ensureTwitchSchema(env.DB);
  const counts=await env.DB.prepare(`SELECT
   (SELECT COUNT(*) FROM sources WHERE platform='twitch') AS twitch_sources,
   (SELECT COUNT(*) FROM sources WHERE platform='twitch' AND relevance_status='relevant' AND twitch_game_id IS NOT NULL) AS gta6_verified_sources,
@@ -1400,8 +1401,8 @@ if(path==="/api/discover"&&method==="POST"){
   return json(await discover(env.DB,env));
 }
 
-if(path==="/api/prepare"&&method==="POST"){await ensureSchema(env.DB);const prepared=await prepareAll(env.DB);const rendering=await dispatchQueuedRenders(env.DB,env,10,true);return json({...prepared,rendering});}
-if(path==="/api/render/dispatch"&&method==="POST"){const data=await readBody(request);const result=await dispatchRender(env.DB,env,String(data.draft_id||""),data.evidence_reference,data.authorization_confirmation);return result.error?json({error:result.error},400):json(result);}
+if(path==="/api/prepare"&&method==="POST"){await ensureSchema(env.DB);await ensureTwitchSchema(env.DB);const prepared=await prepareAll(env.DB);const rendering=await dispatchQueuedRenders(env.DB,env,10,true);return json({...prepared,rendering});}
+if(path==="/api/render/dispatch"&&method==="POST"){await ensureSchema(env.DB);await ensureTwitchSchema(env.DB);const data=await readBody(request);const result=await dispatchRender(env.DB,env,String(data.draft_id||""),data.evidence_reference,data.authorization_confirmation);return result.error?json({error:result.error},400):json(result);}
 if(path==="/api/source/quick"&&method==="POST"){
  if(!await authorized(request,env))return json({error:"Giriş gerekli."},401);
  await ensureSchema(env.DB);await ensureTwitchSchema(env.DB);
