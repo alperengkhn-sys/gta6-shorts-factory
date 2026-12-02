@@ -101,6 +101,7 @@ export function isWithinDiscoveryReachLimit(clip) {
 export function isSmallCreatorLiveChannel(channel, expectedGameId) {
   if (!channel) return false;
   const gameId = String(channel.game_id || "").trim();
+  if (channel.viewer_count === null || channel.viewer_count === undefined || channel.viewer_count === "") return false;
   const viewerCount = Number(channel.viewer_count);
   return !!gameId
     && (!expectedGameId || gameId === String(expectedGameId))
