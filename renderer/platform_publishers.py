@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""Optional social destinations for one rendered short.
+"""Optional Instagram Reels publisher for one rendered short.
 
-Instagram Reels can be published through the Instagram API when an authorized
-professional account and a public video URL are configured. TikTok uses the
-creator-inbox upload flow only. Public Direct Post is intentionally excluded
-from this third-party Twitch-clip republishing workflow.
+TikTok API publishing is intentionally not included: this pipeline republishes
+third-party Twitch clips and adds channel branding, which is incompatible with
+TikTok's Content Sharing API guidelines for this workflow.
 """
 from __future__ import annotations
 
 import json
-import math
 import os
 import sys
 import time
@@ -55,9 +53,7 @@ def http_json(url: str, *, method: str = "GET", token: str = "",
         raise RuntimeError("Platform returned an unexpected response.")
     error = data.get("error")
     if error:
-        # TikTok returns {"code":"ok","message":""} on successful API calls.
-        if not (isinstance(error, dict) and str(error.get("code", "")).lower() == "ok"):
-            raise RuntimeError(str(error)[:1200])
+        raise RuntimeError(str(error)[:1200])
     return data
 
 
@@ -109,83 +105,6 @@ def publish_instagram(video_url: str, title: str, description: str) -> tuple[str
     return "published", "https://www.instagram.com/reel/" + media_id + "/"
 
 
-def _upload_tiktok_file(upload_url: str, video_path: Path) -> None:
-    size = video_path.stat().st_size
-    chunk_size = 10 * 1024 * 1024
-    chunks = max(1, math.ceil(size / chunk_size))
-    with video_path.open("rb") as handle:
-        for index in range(chunks):
-            start = index * chunk_size
-            length = min(chunk_size, size - start)
-            handle.seek(start)
-            block = handle.read(length)
-            end = start + len(block) - 1
-            headers = {
-                "Content-Type": "video/mp4",
-                "Content-Length": str(len(block)),
-                "Content-Range": f"bytes {start}-{end}/{size}",
-            }
-            request = urllib.request.Request(upload_url, data=block, headers=headers, method="PUT")
-            try:
-                with urllib.request.urlopen(request, timeout=180) as response:
-                    if response.status not in (200, 201, 206):
-                        raise RuntimeError("TikTok chunk upload returned HTTP " + str(response.status))
-            except urllib.error.HTTPError as exc:
-                detail = exc.read().decode("utf-8", "replace")[:1200]
-                raise RuntimeError(f"TikTok chunk upload failed (HTTP {exc.code}): {detail}") from exc
-
-
-def upload_tiktok_draft(video_path: Path) -> tuple[str, str]:
-    token = os.environ.get("TIKTOK_ACCESS_TOKEN", "").strip()
-    if not token:
-        return "not_configured", ""
-    if not video_path.is_file() or video_path.stat().st_size <= 0:
-        raise RuntimeError("TikTok draft upload requires the rendered MP4.")
-    size = video_path.stat().st_size
-    chunk_size = 10 * 1024 * 1024
-    chunks = max(1, math.ceil(size / chunk_size))
-    init = http_json(
-        "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/",
-        method="POST",
-        token=token,
-        payload={"source_info": {"source": "FILE_UPLOAD",
-                                 "video_size": size,
-                                 "chunk_size": min(chunk_size, size),
-                                 "total_chunk_count": chunks}},
-    )
-    data = init.get("data") or {}
-    upload_url = str(data.get("upload_url") or "")
-    publish_id = str(data.get("publish_id") or "")
-    if not upload_url or not publish_id or not upload_url.startswith("https://"):
-        raise RuntimeError("TikTok did not return a valid inbox upload URL and publish ID.")
-    _upload_tiktok_file(upload_url, video_path)
-    # File transfer is asynchronous on TikTok. Confirm inbox delivery before
-    # recording a successful draft upload.
-    status_url = "https://open.tiktokapis.com/v2/post/publish/status/fetch/"
-    for attempt in range(24):
-        status_response = http_json(
-            status_url,
-            method="POST",
-            token=token,
-            payload={"publish_id": publish_id},
-        )
-        status_data = status_response.get("data") or {}
-        state = str(status_data.get("status") or "").upper()
-        if state == "SEND_TO_USER_INBOX":
-            return "draft_uploaded", publish_id
-        if state == "PUBLISH_COMPLETE":
-            # Upload-to-Inbox completion is not proof that the post is public.
-            return "creator_completed", publish_id
-        if state == "FAILED":
-            reason = str(status_data.get("fail_reason") or "unknown failure")
-            raise RuntimeError("TikTok rejected the inbox draft: " + reason)
-        print(f"TIKTOK_PROCESSING_WAIT: {state or 'UNKNOWN'} {attempt + 1}/24", flush=True)
-        if attempt < 23:
-            time.sleep(10)
-    # Preserve the publish ID for diagnosis, but do not claim inbox delivery.
-    return "processing", publish_id
-
-
 def main() -> int:
     video_url = os.environ.get("PUBLIC_VIDEO_URL", "").strip()
     video = Path(os.environ.get("VIDEO_PATH", "short.mp4"))
@@ -195,7 +114,6 @@ def main() -> int:
     errors = []
     for name, action in (
         ("instagram", lambda: publish_instagram(video_url, title, description)),
-        ("tiktok", lambda: upload_tiktok_draft(video)),
     ):
         try:
             status, link = action()
@@ -211,7 +129,10 @@ def main() -> int:
             out(name + "_error", detail)
             errors.append(name + ": " + detail)
             print(name.upper() + "_FAILED: " + detail, file=sys.stderr, flush=True)
-    out("social_results_json", json.dumps(results, separators=(",", ":")))
+    # Keep the legacy callback field inactive; no TikTok API request is made.
+    out("tiktok_status", "not_configured")
+    out("tiktok_url", "")
+    out("social_results_json", json.dumps(results, separators=(",", ":"))))
     # An optional destination must not undo a successful YouTube upload.
     if errors:
         print("OPTIONAL_SOCIAL_DESTINATION_ERRORS: " + " | ".join(errors), flush=True)

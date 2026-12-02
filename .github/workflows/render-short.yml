@@ -374,7 +374,7 @@ jobs:
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: python renderer/youtube_upload.py
-      - name: Publish optional Instagram Reel and upload TikTok inbox draft
+      - name: Publish optional Instagram Reel
         id: social
         if: always() && steps.task.outputs.noop != 'true' && steps.render.outputs.rejected != 'true' && steps.render.outcome == 'success' && steps.dedupe.outputs.already_published != 'true'
         env:
@@ -385,7 +385,6 @@ jobs:
           INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
           INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
           META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION }}
-          TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
         run: python renderer/platform_publishers.py
       - name: Record successful YouTube upload to prevent duplicates
         if: startsWith(steps.youtube.outputs.upload_status, 'uploaded_') && steps.render.outputs.rejected != 'true'

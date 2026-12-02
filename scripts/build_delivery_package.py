@@ -47,7 +47,7 @@ def main() -> int:
         "contains_live_database": False,
         "contains_secrets": False,
         "preserves_published_source_markers": True,
-        "scope": "Twitch GTA VI discovery + YouTube public publishing + optional Instagram Reels and TikTok inbox draft adapters",
+        "scope": "Twitch GTA VI discovery + YouTube public publishing + optional Instagram Reels publishing",
     }
     with ZipFile(output, "w", ZIP_DEFLATED, compresslevel=9) as archive:
         for rel in sorted(INCLUDE_FILES):

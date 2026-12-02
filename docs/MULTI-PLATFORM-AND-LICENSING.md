@@ -1,6 +1,6 @@
 # Multi-platform publishing and rights prerequisites
 
-This repository now has optional platform publishing hooks for YouTube, Instagram Reels and TikTok. “Adapter exists” and “public publishing is authorized” are different states: each destination has its own app registration, OAuth scopes, account eligibility and review requirements.
+This repository has an optional Instagram Reels publishing hook alongside its YouTube publisher. TikTok Content Posting API integration is intentionally not included for this workflow. Platform eligibility and publishing authorization remain separate from copyright permission.
 
 ## Instagram Reels
 
@@ -16,11 +16,11 @@ Do not add tokens to source files, workflow inputs, or the delivery ZIP. Configu
 
 ## TikTok
 
-The adapter uses TikTok's Upload to Inbox flow only, with the video.upload scope. Configure GitHub Actions secret TIKTOK_ACCESS_TOKEN for the TikTok account that authorized the app.
+No TikTok Content Posting API adapter or TikTok API secret is included in this delivery. TikTok's current Content Sharing Guidelines say API clients should support authentic creators posting original content; they explicitly reject apps that copy arbitrary content from other platforms. They also require API clients not to add promotional logos or watermarks to content shared through the API.
 
-After the MP4 is transferred, the adapter polls TikTok's Get Post Status endpoint. It reports draft_uploaded only after TikTok confirms SEND_TO_USER_INBOX. If processing is still underway when the polling window ends, it reports processing instead of claiming the draft was delivered. The creator must review and finish the post inside TikTok; an inbox upload is not a public post.
+This factory selects third-party Twitch clips for a separate VI RUSH channel and burns VI RUSH branding into the rendered video. That makes this workflow unsuitable for automated TikTok inbox upload or Direct Post. Do not re-enable TikTok API upload in this pipeline or route these branded clips through a TikTok API token. Any manual, platform-native TikTok use is separate and still requires all applicable creator, game-footage and audio rights to be cleared.
 
-Public Direct Post is intentionally not implemented in this Twitch-clip republishing workflow. TikTok's Content Sharing Guidelines say API clients should facilitate creators posting their own original content, and specifically identify apps that copy arbitrary content from other platforms or simply upload to accounts managed by the app operator as unacceptable use cases. This factory selects third-party Twitch clips for a separate channel, so enabling unattended TikTok Direct Post would be an unsuitable use of that API. See [TikTok Content Sharing Guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines), [Direct Post requirements](https://developers.tiktok.com/doc/content-posting-api-reference-direct-post), and [Get Post Status](https://developers.tiktok.com/doc/content-posting-api-reference-get-video-status).
+Official guidance: [TikTok Content Sharing Guidelines](https://developers.tiktok.com/docs/en/content-sharing-guidelines) and [Content Posting API overview](https://developers.tiktok.com/docs/en/content-posting-api-get-started-upload-content).
 
 ## Rights and the GTA VI source bottleneck
 
@@ -36,4 +36,4 @@ The batch targets 5–10 successful posts and can replace failed candidates, but
 
 A ZIP containing source code cannot be made tamper-proof: a recipient who can edit and deploy the source can remove a client-side licence check. A meaningful anti-resale design needs a vendor-controlled, separately hosted licensing service, signed customer entitlements, server-side entitlement checks for hosted services, purchase terms, and operational control of the signing key. Do not market a source ZIP alone as uncopyable or as strong DRM.
 
-The current VI RUSH deployment is the owner-operated GTA VI + Twitch + YouTube configuration. The optional Instagram/TikTok adapter code is not a pre-approved app, token, account, or finished hosted SaaS product. Each customer must authorize their own platform account, and the vendor must operate the licence service independently of the buyer's installation.
+The current VI RUSH deployment is the owner-operated GTA VI + Twitch + YouTube configuration, with an optional Instagram adapter. The Instagram adapter is not a pre-approved app, token, account, or finished hosted SaaS product. Each customer must authorize their own Instagram account, and the vendor must operate the licence service independently of the buyer's installation.
