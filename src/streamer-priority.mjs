@@ -67,14 +67,28 @@ const EXCLUDED_HIGH_PROFILE_SET = new Set(
   EXCLUDED_HIGH_PROFILE_GTA6_LOGINS.map((login) => login.toLowerCase())
 );
 
-export const MAX_DISCOVERY_CLIP_VIEWS = 30000;
+export const MAX_DISCOVERY_CLIP_VIEWS = 15000;
+export const MAX_SMALL_CREATOR_FOLLOWERS = 100000;
+export const MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE = 2;
 
 export function isExcludedHighProfileGta6Channel(login) {
   return EXCLUDED_HIGH_PROFILE_SET.has(String(login || "").trim().toLowerCase());
 }
 
+export function isSmallCreatorProfile(profile, followerCount) {
+  const login = String(profile?.login || "").trim();
+  const broadcasterType = String(profile?.broadcaster_type ?? "").trim().toLowerCase();
+  const followers = Number(followerCount);
+  if (!profile?.id || !login) return false;
+  if (broadcasterType !== "" && broadcasterType !== "affiliate") return false;
+  return Number.isFinite(followers)
+    && followers >= 0
+    && followers <= MAX_SMALL_CREATOR_FOLLOWERS;
+}
+
 export function isWithinDiscoveryReachLimit(clip) {
-  if (GTA6_DISCOVERY_CLIP_IDS.includes(String(clip?.id || ""))) return true;
   const views = Number(clip?.view_count);
-  return !Number.isFinite(views) || views <= MAX_DISCOVERY_CLIP_VIEWS;
+  return Number.isFinite(views)
+    && views >= 0
+    && views <= MAX_DISCOVERY_CLIP_VIEWS;
 }
