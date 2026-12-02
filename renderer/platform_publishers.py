@@ -109,6 +109,85 @@ def publish_instagram(video_url: str, title: str, description: str) -> tuple[str
     return "published", "https://www.instagram.com/reel/" + media_id + "/"
 
 
+def _upload_tiktok_file(upload_url: str, video_path: Path) -> None:
+    size = video_path.stat().st_size
+    chunk_size = 10 * 1024 * 1024
+    chunks = max(1, math.ceil(size / chunk_size))
+    with video_path.open("rb") as handle:
+        for index in range(chunks):
+            start = index * chunk_size
+            length = min(chunk_size, size - start)
+            handle.seek(start)
+            block = handle.read(length)
+            end = start + len(block) - 1
+            headers = {
+                "Content-Type": "video/mp4",
+                "Content-Length": str(len(block)),
+                "Content-Range": f"bytes {start}-{end}/{size}",
+            }
+            request = urllib.request.Request(upload_url, data=block, headers=headers, method="PUT")
+            try:
+                with urllib.request.urlopen(request, timeout=180) as response:
+                    if response.status not in (200, 201, 206):
+                        raise RuntimeError("TikTok chunk upload returned HTTP " + str(response.status))
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", "replace")[:1200]
+                raise RuntimeError(f"TikTok chunk upload failed (HTTP {exc.code}): {detail}") from exc
+
+
+def upload_tiktok_direct(video_path: Path, title: str) -> tuple[str, str]:
+    token = os.environ.get("TIKTOK_ACCESS_TOKEN", "").strip()
+    if not token:
+        return "not_configured", ""
+    if not video_path.is_file() or video_path.stat().st_size <= 0:
+        raise RuntimeError("TikTok direct post requires the rendered MP4.")
+    info = http_json(
+        "https://open.tiktokapis.com/v2/post/publish/creator_info/query/",
+        method="POST",
+        token=token,
+        payload={},
+    )
+    creator = info.get("data") or {}
+    options = [str(x) for x in (creator.get("privacy_level_options") or [])]
+    requested = os.environ.get("TIKTOK_PRIVACY_LEVEL", "PUBLIC_TO_EVERYONE").strip()
+    privacy = requested if requested in options else ""
+    if not privacy:
+        raise RuntimeError(
+            "TikTok Direct Post cannot use the requested privacy level; "
+            f"available options: {', '.join(options) or 'none'}"
+        )
+    size = video_path.stat().st_size
+    chunk_size = 10 * 1024 * 1024
+    chunks = max(1, math.ceil(size / chunk_size))
+    init = http_json(
+        "https://open.tiktokapis.com/v2/post/publish/video/init/",
+        method="POST",
+        token=token,
+        payload={
+            "post_info": {
+                "title": title[:2200],
+                "privacy_level": privacy,
+                "disable_duet": False,
+                "disable_comment": False,
+                "disable_stitch": False,
+            },
+            "source_info": {
+                "source": "FILE_UPLOAD",
+                "video_size": size,
+                "chunk_size": min(chunk_size, size),
+                "total_chunk_count": chunks,
+            },
+        },
+    )
+    data = init.get("data") or {}
+    upload_url = str(data.get("upload_url") or "")
+    publish_id = str(data.get("publish_id") or "")
+    if not upload_url or not publish_id:
+        raise RuntimeError("TikTok Direct Post did not return upload_url/publish_id.")
+    _upload_tiktok_file(upload_url, video_path)
+    return "published", publish_id
+
+
 def upload_tiktok_draft(video_path: Path) -> tuple[str, str]:
     token = os.environ.get("TIKTOK_ACCESS_TOKEN", "").strip()
     if not token:
@@ -132,30 +211,8 @@ def upload_tiktok_draft(video_path: Path) -> tuple[str, str]:
     publish_id = str(data.get("publish_id") or "")
     if not upload_url or not publish_id or not upload_url.startswith("https://"):
         raise RuntimeError("TikTok did not return a valid inbox upload URL and publish ID.")
-    with video_path.open("rb") as handle:
-        for index in range(chunks):
-            start = index * chunk_size
-            length = min(chunk_size, size - start)
-            handle.seek(start)
-            block = handle.read(length)
-            end = start + len(block) - 1
-            headers = {
-                "Content-Type": "video/mp4",
-                "Content-Length": str(len(block)),
-                "Content-Range": f"bytes {start}-{end}/{size}",
-            }
-            request = urllib.request.Request(upload_url, data=block, headers=headers, method="PUT")
-            try:
-                with urllib.request.urlopen(request, timeout=180) as response:
-                    if response.status not in (200, 201, 206):
-                        raise RuntimeError("TikTok chunk upload returned HTTP " + str(response.status))
-            except urllib.error.HTTPError as exc:
-                detail = exc.read().decode("utf-8", "replace")[:1200]
-                raise RuntimeError(f"TikTok chunk upload failed (HTTP {exc.code}): {detail}") from exc
-    # TikTok notifies the creator in their inbox. The creator must finish the
-    # post in TikTok; this is not a public-post confirmation.
+    _upload_tiktok_file(upload_url, video_path)
     return "draft_uploaded", publish_id
-
 
 def main() -> int:
     video_url = os.environ.get("PUBLIC_VIDEO_URL", "").strip()
@@ -166,7 +223,7 @@ def main() -> int:
     errors = []
     for name, action in (
         ("instagram", lambda: publish_instagram(video_url, title, description)),
-        ("tiktok", lambda: upload_tiktok_draft(video)),
+        ("tiktok", lambda: upload_tiktok_direct(video, title) if os.environ.get("TIKTOK_PUBLISH_MODE", "draft").strip().lower() == "direct" else upload_tiktok_draft(video)),
     ):
         try:
             status, link = action()
