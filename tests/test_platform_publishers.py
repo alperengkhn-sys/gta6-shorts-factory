@@ -48,6 +48,7 @@ class PlatformPublisherTests(unittest.TestCase):
         self.assertIn("/media_publish", calls[-1][0])
 
 
+
     def test_tiktok_public_direct_post_is_not_part_of_this_workflow(self):
         self.assertFalse(hasattr(publishers, "upload_tiktok_direct"))
 
@@ -78,9 +79,11 @@ class PlatformPublisherTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             video = Path(temp) / "short.mp4"
             video.write_bytes(b"0123456789abcdef")
-            with patch.dict(os.environ, {"TIKTOK_ACCESS_TOKEN": "token"}, clear=False), \\
-                 patch.object(publishers, "http_json", side_effect=fake_http), \\
-                 patch.object(publishers.urllib.request, "urlopen", side_effect=fake_urlopen):
+            with (
+                patch.dict(os.environ, {"TIKTOK_ACCESS_TOKEN": "token"}, clear=False),
+                patch.object(publishers, "http_json", side_effect=fake_http),
+                patch.object(publishers.urllib.request, "urlopen", side_effect=fake_urlopen),
+            ):
                 status, publish_id = publishers.upload_tiktok_draft(video)
 
         self.assertEqual(status, "draft_uploaded")
@@ -110,10 +113,12 @@ class PlatformPublisherTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             video = Path(temp) / "short.mp4"
             video.write_bytes(b"0123456789abcdef")
-            with patch.dict(os.environ, {"TIKTOK_ACCESS_TOKEN": "token"}, clear=False), \\
-                 patch.object(publishers, "http_json", side_effect=fake_http), \\
-                 patch.object(publishers.urllib.request, "urlopen", side_effect=fake_urlopen), \\
-                 patch.object(publishers.time, "sleep"):
+            with (
+                patch.dict(os.environ, {"TIKTOK_ACCESS_TOKEN": "token"}, clear=False),
+                patch.object(publishers, "http_json", side_effect=fake_http),
+                patch.object(publishers.urllib.request, "urlopen", side_effect=fake_urlopen),
+                patch.object(publishers.time, "sleep"),
+            ):
                 status, publish_id = publishers.upload_tiktok_draft(video)
 
         self.assertEqual(status, "processing")
