@@ -1,5 +1,6 @@
 import { isSelfDeclaredWomanProfile, SOURCED_GTA6_WOMAN_CHANNELS } from "./streamer-priority.mjs";
 import { buildYouTubeMetadata } from "./youtube-seo.mjs";
+import { LICENSE_PRODUCT_CODE, licenseState, canAllocateActivation } from "./license-policy.mjs";
 import { canAcceptRenderCallback, isRecoveredStaleJob } from "./render-callback-policy.mjs";
 
 import {
@@ -11,7 +12,7 @@ import {
   batchCompletionStatus
 } from "./render-batch-policy.mjs";
 
-const VERSION = "GTA6-FACTORY-7.2-AUTO-PUBLIC-RIGHTS-GATED";
+const VERSION = "GTA6-FACTORY-7.3-ONLINE-LICENSE-SERVER";
 // Production is started only by the once-daily Worker cron.
 const MIN_AUTOMATIC_PUBLISHES_PER_CYCLE = MIN_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_RENDERS_PER_CYCLE = MAX_BATCH_PUBLISHES;
@@ -216,6 +217,20 @@ async function ensureTwitchSchema(db){
 }
 async function ensureSchema(db){
   await db.prepare(`CREATE TABLE IF NOT EXISTS factory_runtime_state (state_key TEXT PRIMARY KEY,state_value TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS software_licenses (
+   id TEXT PRIMARY KEY,key_hash TEXT NOT NULL UNIQUE,product_code TEXT NOT NULL,
+   customer_label TEXT NOT NULL,plan TEXT NOT NULL DEFAULT 'standard',
+   status TEXT NOT NULL DEFAULT 'active',max_activations INTEGER NOT NULL DEFAULT 1,
+   expires_at TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,revoked_at TEXT
+  )`).run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS software_license_activations (
+   id TEXT PRIMARY KEY,license_id TEXT NOT NULL,installation_id TEXT NOT NULL,
+   product_version TEXT,status TEXT NOT NULL DEFAULT 'active',
+   first_seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   last_seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   UNIQUE(license_id,installation_id)
+  )`).run();
  await db.prepare(`CREATE TABLE IF NOT EXISTS clip_analysis (source_id TEXT PRIMARY KEY,score INTEGER NOT NULL,relevance_score INTEGER NOT NULL,hook_score INTEGER NOT NULL,format_score INTEGER NOT NULL,score_reason TEXT,analyzed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
  for(const [c,d] of [["media_duration","REAL"],["media_quality_score","INTEGER"],["scene_change_count","INTEGER"],["mean_volume_db","REAL"],["source_width","INTEGER"],["source_height","INTEGER"],["source_fps","REAL"],["source_has_audio","INTEGER"],["silence_ratio","REAL"],["media_usable","INTEGER"],["media_analysis_json","TEXT"],["media_analyzed_at","TEXT"]])await ensureColumn(db,"clip_analysis",c,d);
  await db.prepare(`CREATE TABLE IF NOT EXISTS shorts_drafts (id TEXT PRIMARY KEY,source_id TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'draft',title TEXT,script TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
@@ -265,6 +280,54 @@ function b64url(bytes){let s="";for(const b of bytes)s+=String.fromCharCode(b);r
 async function sign(value,secret){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(value))));}
 async function makeSession(secret){const expiry=String(Date.now()+43200000);return expiry+"."+await sign(expiry,secret);}
 async function authorized(request,env){if(!env.APP_PASSWORD)return false;const parts=cookieValue(request).split(".");if(parts.length!==2||Number(parts[0])<Date.now())return false;return(await sign(parts[0],env.APP_PASSWORD))===parts[1];}
+async function sha256Hex(value){
+ const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(value))));
+ return Array.from(digest).map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+function newCommercialLicenseKey(){
+ const bytes=crypto.getRandomValues(new Uint8Array(24));
+ return "VI-RUSH-"+Array.from(bytes).map(x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();
+}
+async function getInstallationId(db){
+ await ensureSchema(db);
+ let row=await db.prepare("SELECT state_value FROM factory_runtime_state WHERE state_key='commercial_license_installation_id'").first();
+ if(row?.state_value)return String(row.state_value);
+ const id=crypto.randomUUID();
+ await db.prepare("INSERT OR IGNORE INTO factory_runtime_state(state_key,state_value,updated_at) VALUES('commercial_license_installation_id',?,CURRENT_TIMESTAMP)").bind(id).run();
+ row=await db.prepare("SELECT state_value FROM factory_runtime_state WHERE state_key='commercial_license_installation_id'").first();
+ return String(row?.state_value||id);
+}
+async function verifyInstalledCommercialLicense(env){
+ if(env.LICENSE_ENFORCEMENT!=="true")return {ok:true,mode:"owner"};
+ if(!env.DB)return {ok:false,reason:"license_database_missing"};
+ const base=String(env.LICENSE_API_URL||"").trim().replace(/\\/$/,"");
+ const key=String(env.LICENSE_KEY||"").trim();
+ if(!base.startsWith("https://")||!key)return {ok:false,reason:"license_configuration_missing"};
+ await ensureSchema(env.DB);
+ const cache=await env.DB.prepare("SELECT state_value,updated_at FROM factory_runtime_state WHERE state_key='commercial_license_check_cache'").first();
+ if(cache?.state_value&&cache.updated_at){
+  const age=Date.now()-Date.parse(String(cache.updated_at).replace(" ","T")+"Z");
+  if(Number.isFinite(age)&&age>=0&&age<10*60*1000){
+   try{return JSON.parse(cache.state_value)}catch{}
+  }
+ }
+ const installationId=await getInstallationId(env.DB);
+ let result;
+ try{
+  const response=await fetch(base+"/api/licenses/verify",{
+   method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},
+   body:JSON.stringify({license_key:key,installation_id:installationId,product_code:LICENSE_PRODUCT_CODE,product_version:VERSION}),
+   signal:AbortSignal.timeout(8000)
+  });
+  const payload=await response.json().catch(()=>({}));
+  result=response.ok&&payload.ok===true
+   ?{ok:true,mode:"online",license_id:payload.license_id,customer_label:payload.customer_label,expires_at:payload.expires_at||null}
+   :{ok:false,reason:String(payload.reason||payload.error||"license_not_valid").slice(0,120)};
+ }catch(error){result={ok:false,reason:"license_server_unreachable"};}
+ await env.DB.prepare("INSERT INTO factory_runtime_state(state_key,state_value,updated_at) VALUES('commercial_license_check_cache',?,CURRENT_TIMESTAMP) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value,updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify(result)).run();
+ return result;
+}
+
 async function readBody(request){try{return await request.json()}catch{return {}}}
 function isGta6Relevant(title){const t=String(title||"").toLowerCase();if(/\b(gta\s*v|gta\s*5|gta\s*online|grand theft auto v|grand theft auto online)\b/.test(t))return false;if(/\b(fortnite|counter[\s-]?strike|cs2|valorant|minecraft|roblox|apex legends|call of duty|warzone)\b/.test(t))return false;return /\b(gta\s*6|gta\s*vi|grand theft auto vi|grand theft auto 6)\b/.test(t);}
 function scoreClip(title,views,duration){
@@ -980,6 +1043,10 @@ async function runScheduled(env,event){
 function makeZip(files){const enc=new TextEncoder(),local=[],central=[];let offset=0;const u16=n=>new Uint8Array([n&255,(n>>>8)&255]),u32=n=>new Uint8Array([n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255]),join=parts=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let at=0;for(const p of parts){out.set(p,at);at+=p.length;}return out;},crc32=data=>{let c=0xffffffff;for(const b of data){c^=b;for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0);}return(c^0xffffffff)>>>0;};for(const f of files){const name=enc.encode(f.name),data=f.data,crc=crc32(data),lh=join([u32(0x04034b50),u16(20),u16(0x0800),u16(0),u16(0),u16(0),u32(crc),u32(data.length),u32(data.length),u16(name.length),u16(0),name]);local.push(lh,data);central.push(join([u32(0x02014b50),u16(20),u16(20),u16(0x0800),u16(0),u16(0),u16(0),u32(crc),u32(data.length),u32(data.length),u16(name.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(offset),name]));offset+=lh.length+data.length;}const centralBytes=join(central),localBytes=join(local),end=join([u32(0x06054b50),u16(0),u16(0),u16(files.length),u16(files.length),u32(centralBytes.length),u32(localBytes.length),u16(0)]);return join([localBytes,centralBytes,end]);}
 function escHtml(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 export default{async fetch(request,env){if(env.APP_ENV==="preview"){const previewPath=new URL(request.url).pathname;if(previewPath==="/__preview_health")return new Response(JSON.stringify({ok:true,environment:"preview",database:"disabled"}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});return new Response("Preview deployment is isolated. Database-backed routes are disabled until a dedicated staging D1 database is configured.",{status:503,headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"}});}try{const url=new URL(request.url),path=url.pathname,method=request.method;
+if(env.LICENSE_ENFORCEMENT==="true"&&!["/","/api/login","/api/logout","/api/me","/api/license/status","/auth/twitch/callback"].includes(path)){
+ const license=await verifyInstalledCommercialLicense(env);
+ if(!license.ok)return json({error:"Ticari lisans doğrulanamadı. Geçerli VI RUSH lisansı ve bağlantı gerekli.",code:"LICENSE_REQUIRED",reason:license.reason},402);
+}
 if(path==="/api/system/production-readiness"&&method==="GET"){
  const renderSecretAuthorized=!!env.RENDER_WEBHOOK_SECRET&&request.headers.get("X-Render-Secret")===env.RENDER_WEBHOOK_SECRET;
  if(!renderSecretAuthorized&&!await authorized(request,env))return json({error:"Giriş gerekli."},401);
@@ -993,6 +1060,63 @@ if(path==="/api/system/production-readiness"&&method==="GET"){
   (SELECT COUNT(*) FROM render_batches WHERE status='active') AS active_batches,
   (SELECT COUNT(*) FROM shorts_drafts d JOIN sources s ON s.id=d.source_id JOIN jobs j ON j.id=(SELECT j2.id FROM jobs j2 WHERE j2.source_id=s.id ORDER BY j2.created_at DESC,j2.id DESC LIMIT 1) JOIN creator_usage_permissions p ON p.broadcaster_id=s.twitch_broadcaster_id AND p.permission_status='approved' AND p.youtube_allowed=1 AND p.audio_rights_confirmed=1 AND trim(COALESCE(p.audio_rights_evidence,''))<>'' AND trim(COALESCE(p.creator_permission_evidence,''))<>'' AND p.max_source_seconds>=45 AND ((p.game_rights_basis='publisher_written_permission' AND trim(COALESCE(p.game_rights_evidence_reference,''))<>'') OR (p.game_rights_basis='rockstar_noncommercial_guidelines' AND p.noncommercial_use=1)) AND (p.permission_expires_at IS NULL OR datetime(p.permission_expires_at)>datetime('now')) WHERE s.platform='twitch' AND s.relevance_status='relevant' AND s.twitch_game_id IS NOT NULL AND s.twitch_broadcaster_id IS NOT NULL AND s.twitch_clip_duration>=25 AND j.status IN ('queued_review','failed') AND COALESCE(j.render_attempts,0)<10 AND s.twitch_broadcaster_id<>'936171791' AND lower(trim(COALESCE(s.creator_name,'')))<>'yugi2x') AS currently_rights_eligible_candidates`).first();
  return json({version:VERSION,autoPublishEnabled:env.AUTO_PUBLISH_ENABLED==="true",counts:counts||{}});
+}
+if(path==="/api/licenses"&&method==="GET"){
+ if(!await authorized(request,env))return json({error:"Giriş gerekli."},401);
+ await ensureSchema(env.DB);
+ const rows=await env.DB.prepare(`SELECT l.id,l.customer_label,l.plan,l.status,l.max_activations,l.expires_at,l.created_at,l.revoked_at,COUNT(CASE WHEN a.status='active' THEN 1 END) AS active_activations FROM software_licenses l LEFT JOIN software_license_activations a ON a.license_id=l.id GROUP BY l.id ORDER BY l.created_at DESC LIMIT 250`).all();
+ return json({licenses:rows.results||[],product_code:LICENSE_PRODUCT_CODE});
+}
+if(path==="/api/licenses/create"&&method==="POST"){
+ if(!await authorized(request,env))return json({error:"Giriş gerekli."},401);
+ await ensureSchema(env.DB);
+ const data=await readBody(request),customer=String(data.customer_label||"").trim().slice(0,160),plan=String(data.plan||"standard").trim().toLowerCase(),maxActivations=Number(data.max_activations??1),expiresAt=String(data.expires_at||"").trim();
+ if(!customer)return json({error:"Müşteri adı zorunlu."},400);
+ if(!["standard","studio","agency"].includes(plan))return json({error:"Geçersiz lisans planı."},400);
+ if(!Number.isInteger(maxActivations)||maxActivations<1||maxActivations>100)return json({error:"Aktivasyon sınırı 1–100 arasında tam sayı olmalı."},400);
+ if(expiresAt&&(!Number.isFinite(Date.parse(expiresAt))||Date.parse(expiresAt)<=Date.now()))return json({error:"Bitiş tarihi gelecekte olmalı."},400);
+ const licenseKey=newCommercialLicenseKey(),keyHash=await sha256Hex(licenseKey),id=crypto.randomUUID();
+ await env.DB.prepare("INSERT INTO software_licenses(id,key_hash,product_code,customer_label,plan,status,max_activations,expires_at) VALUES(?,?,?,?,?,'active',?,?)").bind(id,keyHash,LICENSE_PRODUCT_CODE,customer,plan,maxActivations,expiresAt||null).run();
+ return json({ok:true,license_id:id,license_key:licenseKey,customer_label:customer,plan,max_activations:maxActivations,expires_at:expiresAt||null,warning:"Bu anahtar yalnızca şimdi gösterilir. Müşteriye güvenli kanaldan ilet."});
+}
+if(path==="/api/licenses/revoke"&&method==="POST"){
+ if(!await authorized(request,env))return json({error:"Giriş gerekli."},401);
+ await ensureSchema(env.DB);
+ const data=await readBody(request),id=String(data.license_id||"").trim();
+ if(!id)return json({error:"license_id zorunlu."},400);
+ const result=await env.DB.prepare("UPDATE software_licenses SET status='revoked',revoked_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND product_code=? AND status='active'").bind(id,LICENSE_PRODUCT_CODE).run();
+ return json({ok:true,revoked:Number(result.meta?.changes||0)>0});
+}
+if(path==="/api/licenses/verify"&&method==="POST"){
+ if(env.LICENSE_SERVER_ENABLED!=="true")return json({error:"Lisans doğrulama sunucusu devre dışı."},404);
+ await ensureSchema(env.DB);
+ const data=await readBody(request),licenseKey=String(data.license_key||"").trim().toUpperCase(),installationId=String(data.installation_id||"").trim(),productCode=String(data.product_code||"").trim();
+ if(!/^VI-RUSH-[A-F0-9]{48}$/.test(licenseKey)||!/^[-A-Za-z0-9_:.]{8,128}$/.test(installationId)||productCode!==LICENSE_PRODUCT_CODE)return json({ok:false,reason:"invalid_license_request"},400);
+ const keyHash=await sha256Hex(licenseKey);
+ const license=await env.DB.prepare("SELECT id,customer_label,status,max_activations,expires_at,plan FROM software_licenses WHERE key_hash=? AND product_code=? LIMIT 1").bind(keyHash,productCode).first();
+ if(!license)return json({ok:false,reason:"license_not_found"},403);
+ const validity=licenseState(license,Date.now());
+ if(validity!=="active")return json({ok:false,reason:validity},403);
+ const installation=await env.DB.prepare("SELECT id,status FROM software_license_activations WHERE license_id=? AND installation_id=? LIMIT 1").bind(license.id,installationId).first();
+ if(installation){
+  await env.DB.prepare("UPDATE software_license_activations SET status='active',product_version=?,last_seen_at=CURRENT_TIMESTAMP WHERE id=?").bind(String(data.product_version||"").slice(0,80),installation.id).run();
+ }else{
+  const active=await env.DB.prepare("SELECT COUNT(*) AS n FROM software_license_activations WHERE license_id=? AND status='active'").bind(license.id).first();
+  const max=Number(license.max_activations||1);
+  if(!canAllocateActivation(Number(active?.n||0),max))return json({ok:false,reason:"activation_limit_reached"},403);
+  const allocation=await env.DB.prepare(`INSERT INTO software_license_activations(id,license_id,installation_id,product_version,status)
+   SELECT ?,?,?,?,'active'
+   WHERE (SELECT COUNT(*) FROM software_license_activations WHERE license_id=? AND status='active') < ?
+   ON CONFLICT(license_id,installation_id) DO UPDATE SET status='active',product_version=excluded.product_version,last_seen_at=CURRENT_TIMESTAMP`).bind(crypto.randomUUID(),license.id,installationId,String(data.product_version||"").slice(0,80),license.id,max).run();
+  if(Number(allocation.meta?.changes||0)<1)return json({ok:false,reason:"activation_limit_reached"},403);
+ }
+ const count=await env.DB.prepare("SELECT COUNT(*) AS active_activations FROM software_license_activations WHERE license_id=? AND status='active'").bind(license.id).first();
+ return json({ok:true,license_id:license.id,customer_label:license.customer_label,plan:license.plan,expires_at:license.expires_at||null,active_activations:Number(count?.active_activations||0),max_activations:Number(license.max_activations||1)});
+}
+
+if(path==="/api/license/status"&&method==="GET"){
+ if(!await authorized(request,env))return json({error:"Giriş gerekli."},401);
+ return json(await verifyInstalledCommercialLicense(env));
 }
 if(path==="/api/system/status"&&method==="GET"){
  const renderSecretAuthorized=!!env.RENDER_WEBHOOK_SECRET&&request.headers.get("X-Render-Secret")===env.RENDER_WEBHOOK_SECRET;
@@ -1106,4 +1230,4 @@ return result.error?json({error:result.error},400):json({ok:true,job_id:result.j
 }
 if(path==="/api/source/manual"&&method==="POST"){const data=await readBody(request);if(!data.url||!/^https?:\/\//i.test(data.url))return json({error:"Geçerli bir kaynak URL gir."},400);const exists=await env.DB.prepare("SELECT id FROM sources WHERE source_url=? LIMIT 1").bind(data.url).first();if(exists)return json({error:"Bu kaynak zaten kayıtlı."},409);const id=uid(),title=data.title||"Untitled",isRelevant=isGta6Relevant(title);await env.DB.prepare(`INSERT INTO sources(id,platform,source_url,creator_name,title,rights_status,relevance_status) VALUES(?,?,?,?,?,'pending',?)`).bind(id,"manual",data.url,data.creator||"Unknown",title,isRelevant?"relevant":"unknown").run();await analyzeSource(env.DB,{id,title});return json({ok:true,id,relevance_status:isRelevant?"relevant":"unknown"});}
 return json({error:"Endpoint bulunamadı.",version:VERSION},404);
-}catch(error){return json({error:error&&error.message?error.message:"Bilinmeyen sunucu hatası.",version:VERSION},500);}},async scheduled(event,env,ctx){const work=runScheduled(env,event);if(ctx&&typeof ctx.waitUntil==="function")ctx.waitUntil(work);else await work;}};
+}catch(error){return json({error:error&&error.message?error.message:"Bilinmeyen sunucu hatası.",version:VERSION},500);}},async scheduled(event,env,ctx){const work=(async()=>{if(env.LICENSE_ENFORCEMENT==="true"){const license=await verifyInstalledCommercialLicense(env);if(!license.ok){console.log(JSON.stringify({type:"commercial_license_blocked",reason:license.reason}));return;}}return runScheduled(env,event);})();if(ctx&&typeof ctx.waitUntil==="function")ctx.waitUntil(work);else await work;}};
