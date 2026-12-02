@@ -784,26 +784,15 @@ def main():
 
         cover_path=out.parent/"short-cover.jpg"
         make_cover(media_for_render,title,duration,cover_path)
-        intro_path=out.parent/"brand-intro.mp4"
-        intro_filter="scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,format=yuv420p"
-        run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y",
-             "-loop","1","-framerate","30","-i",str(cover_path),"-i",str(brand_sting),
-             "-t",str(intro_duration),"-vf",intro_filter,"-map","0:v:0","-map","1:a:0",
-             "-c:v","libx264","-preset","medium","-crf","19","-profile:v","high","-pix_fmt","yuv420p",
-             "-c:a","aac","-b:a","192k","-ar","48000","-ac","2","-shortest",str(intro_path)])
-        concat_list=out.parent/"concat-intro-and-gameplay.txt"
-        concat_list.write_text(
-            "file '"+intro_path.as_posix()+"'\n"+"file '"+main_content.as_posix()+"'\n",
-            encoding="utf-8"
-        )
-        run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y",
-             "-f","concat","-safe","0","-i",str(concat_list),"-c","copy",str(out)])
+        # No synthetic intro music: the finished Short begins with the creator's original audio.
+        # The cover remains a separate thumbnail; channel branding stays in the video overlays.
+        shutil.copyfile(main_content, out)
         analysis["ai_voiceover_added"]=False
         analysis["generated_subtitles_added"]=False
-        analysis["opening_cover_seconds"] = intro_duration
-        analysis["audio_editing"]="Original source audio preserved; original synthesized VI RUSH sting plays only during the 0.30-second sharp-frame cover intro."
+        analysis["opening_cover_seconds"] = 0.0
+        analysis["audio_editing"]="Original source audio preserved from the first frame; no added music or synthetic voiceover."
         analysis_path.write_text(json.dumps(analysis,indent=2),encoding="utf-8")
-        print(f"RENDER_STAGE: generated cover intro + original 4-second soundtrack {cover_path}",flush=True)
+        print(f"RENDER_STAGE: original audio preserved from frame one; cover saved separately {cover_path}")
     check=json.loads(run(["ffprobe","-v","error","-show_entries","stream=codec_type,codec_name,width,height,duration",
                           "-show_entries","format=duration","-of","json",str(out)]))
     video=next((x for x in check["streams"] if x["codec_type"]=="video"),{})
