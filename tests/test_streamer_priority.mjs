@@ -34,6 +34,9 @@ import {
   GTA6_DISCOVERY_CLIP_IDS,
   EXCLUDED_HIGH_PROFILE_GTA6_LOGINS,
   MAX_DISCOVERY_CLIP_VIEWS,
+  MAX_SMALL_CREATOR_FOLLOWERS,
+  MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE,
+  isSmallCreatorProfile,
   isExcludedHighProfileGta6Channel,
   isWithinDiscoveryReachLimit
 } from "../src/streamer-priority.mjs";
@@ -51,10 +54,23 @@ test("high-profile GTA VI channels are excluded without blocking the Dinah seed"
   assert.equal(isExcludedHighProfileGta6Channel("dinah"), false);
 });
 
-test("recent discovery favors lower-reach clips, while preserving the explicit user seed", () => {
-  assert.equal(MAX_DISCOVERY_CLIP_VIEWS, 30000);
-  assert.equal(isWithinDiscoveryReachLimit({ id: "ordinary", view_count: 29999 }), true);
-  assert.equal(isWithinDiscoveryReachLimit({ id: "ordinary", view_count: 30001 }), false);
-  assert.equal(isWithinDiscoveryReachLimit({ id: "ordinary", view_count: 0 }), true);
-  assert.equal(isWithinDiscoveryReachLimit({ id: GTA6_DISCOVERY_CLIP_IDS[0], view_count: 999999 }), true);
+test("small-creator policy rejects partners and channels above 100k followers", () => {
+  assert.equal(MAX_SMALL_CREATOR_FOLLOWERS, 100000);
+  assert.equal(MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE, 2);
+  assert.equal(isSmallCreatorProfile({id:"1",login:"small",broadcaster_type:""}, 42000), true);
+  assert.equal(isSmallCreatorProfile({id:"2",login:"affiliate",broadcaster_type:"affiliate"}, 100000), true);
+  assert.equal(isSmallCreatorProfile({id:"3",login:"partner",broadcaster_type:"partner"}, 1000), false);
+  assert.equal(isSmallCreatorProfile({id:"4",login:"large",broadcaster_type:"affiliate"}, 100001), false);
+  assert.equal(isSmallCreatorProfile({id:"5",login:"unknown",broadcaster_type:""}, null), false);
+  assert.equal(isSmallCreatorProfile(null, 10), false);
+});
+
+test("only clips with an explicit nonnegative view count at or below 15k pass", () => {
+  assert.equal(MAX_DISCOVERY_CLIP_VIEWS, 15000);
+  assert.equal(isWithinDiscoveryReachLimit({id:"ok",view_count:14999}), true);
+  assert.equal(isWithinDiscoveryReachLimit({id:"edge",view_count:15000}), true);
+  assert.equal(isWithinDiscoveryReachLimit({id:"too-big",view_count:15001}), false);
+  assert.equal(isWithinDiscoveryReachLimit({id:GTA6_DISCOVERY_CLIP_IDS[0],view_count:999999}), false);
+  assert.equal(isWithinDiscoveryReachLimit({id:"missing"}), false);
+  assert.equal(isWithinDiscoveryReachLimit({id:"bad",view_count:-1}), false);
 });
