@@ -604,6 +604,7 @@ async function discover(db,env){
  let seeded_creator_channels_checked=0,seeded_creator_profiles_verified=0,seeded_creator_clips_scanned=0,seeded_creator_clips_added=0,seeded_creator_lookup_errors=0,seeded_clips_found=0,high_reach_filtered=0;
  let small_creator_candidates_checked=0,small_creator_candidates_accepted=0,small_creator_followers_unavailable=0,large_creator_filtered=0,creator_clip_cap_filtered=0;
  let followerAuth=null;
+ const creatorClipCounts=new Map();
  const creators=new Map(),femaleMatched=[];
  async function saveClip(clip,creatorFallback=null,isFemaleSeed=false,followerCount=null){
   clips++;
@@ -795,7 +796,6 @@ async function discover(db,env){
    const aReach=Number(a.clip.view_count||0),bReach=Number(b.clip.view_count||0);
    return bPriority-aPriority||aReach-bReach||a.index-b.index;
   });
-  const creatorClipCounts=new Map();
   for(const item of orderedClips){
    const broadcasterId=String(item.clip.broadcaster_id||"");
    if(!smallCreatorIds.has(broadcasterId))continue;
@@ -824,13 +824,16 @@ async function discover(db,env){
    const followers=await getCreatorFollowerCount(db,env,followerAuth,profile.id,profile.display_name||profile.login);
    if(!isSmallCreatorProfile(profile,followers))continue;
    const page=await twitchGetPage("https://api.twitch.tv/helix/clips?broadcaster_id="+encodeURIComponent(profile.id)+"&first=100"+fallbackWindow,env,token);
-   let acceptedForCreator=0;
+   let acceptedForCreator=creatorClipCounts.get(String(profile.id))||0;
    for(const clip of page.items){
     if(acceptedForCreator>=MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE)break;
     channel_fallback_clips++;
     const before=saved+refreshed_existing;
     await saveClip(clip,profile,false,followers);
-    if(saved+refreshed_existing>before)acceptedForCreator++;
+    if(saved+refreshed_existing>before){
+     acceptedForCreator++;
+     creatorClipCounts.set(String(profile.id),acceptedForCreator);
+    }
     if(saved+refreshed_existing>=10)break;
    }
    if(saved+refreshed_existing>=10)break;
