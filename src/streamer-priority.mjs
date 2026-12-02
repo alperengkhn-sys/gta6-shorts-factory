@@ -70,8 +70,8 @@ const EXCLUDED_HIGH_PROFILE_SET = new Set(
 export const MAX_DISCOVERY_CLIP_VIEWS = 15000;
 export const MAX_SMALL_CREATOR_FOLLOWERS = 100000;
 export const MAX_SMALL_CREATOR_LIVE_VIEWERS = 750;
-export const MAX_SMALL_CREATOR_PROFILE_CHECKS = 25;
-export const MAX_SMALL_CREATOR_CLIP_FETCHES = 12;
+export const MAX_SMALL_CREATOR_PROFILE_CHECKS = 20;
+export const MAX_SMALL_CREATOR_CLIP_FETCHES = 10;
 export const MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE = 2;
 
 export function isExcludedHighProfileGta6Channel(login) {
@@ -98,12 +98,13 @@ export function isWithinDiscoveryReachLimit(clip) {
 }
 
 
-export function isSmallCreatorLiveChannel(channel) {
+export function isSmallCreatorLiveChannel(channel, expectedGameId) {
   if (!channel) return false;
   const gameId = String(channel.game_id || "").trim();
   const viewerCount = Number(channel.viewer_count);
   return !!gameId
-    && channel.is_live !== false
+    && (!expectedGameId || gameId === String(expectedGameId))
+    && channel.is_live === true
     && Number.isFinite(viewerCount)
     && viewerCount >= 0
     && viewerCount <= MAX_SMALL_CREATOR_LIVE_VIEWERS;
