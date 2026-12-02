@@ -40,6 +40,20 @@ const HTML = String.raw`<!doctype html>
 
 <section class="panel"><h2>Manuel kaynak ekle</h2><input id="url" placeholder="Klip URL"><input id="creator" placeholder="Yayıncı adı"><input id="title" placeholder="Klip başlığı"><button id="add">Kaynak ekle</button></section>
 <section class="panel"><h2>Kaynaklar</h2><div class="wrap"><table><thead><tr><th>Yayıncı / Klip</th><th>Puan</th><th>Medya analizi</th><th>GTA VI durumu</th><th>Kaynak</th></tr></thead><tbody id="sourceRows"></tbody></table></div></section>
+<section class="panel" id="commercialLicensePanel" style="border:1px solid #16a34a">
+<h2>VI RUSH COMMERCIAL LICENSE SERVER</h2>
+<p class="muted">Bu bölüm, yazılım müşterileri için tek sefer gösterilen lisans anahtarı üretir. Lisanslar cihaz/kurulum sayısı ile sınırlandırılır ve gerektiğinde uzaktan iptal edilir.</p>
+<div class="detail-box">
+<label for="licenseCustomer">Müşteri / firma</label><input id="licenseCustomer" placeholder="Customer or studio name">
+<label for="licensePlan">Paket</label><select id="licensePlan" style="width:100%;padding:11px;background:#0d1119;color:white;border:1px solid #343d4d;border-radius:7px;margin:7px 0"><option value="standard">Standard</option><option value="studio">Studio</option><option value="agency">Agency</option></select>
+<label for="licenseMaxActivations">İzin verilen kurulum sayısı</label><input id="licenseMaxActivations" type="number" min="1" max="100" value="1">
+<label for="licenseExpires">Lisans bitiş tarihi (isteğe bağlı)</label><input id="licenseExpires" type="date">
+<button type="button" id="createLicenseBtn">LİSANS ANAHTARI OLUŞTUR</button>
+<div id="licenseMessage" class="notice hidden"></div>
+</div>
+<div class="wrap"><table><thead><tr><th>Müşteri</th><th>Paket / Aktivasyon</th><th>Durum / Bitiş</th><th>İşlem</th></tr></thead><tbody id="licenseRows"></tbody></table></div>
+<p class="mini">Lisans anahtarı veritabanında hash olarak saklanır; oluşturulduğunda bir kez gösterilir. Müşterinin Worker kurulumu lisans sunucusuna çevrim içi bağlanır.</p>
+</section>
 <section class="panel" id="creatorRightsPanel" style="border:1px solid #8b5cf6">
 <h2>Yayıncı ve oyun görüntüsü kullanım izinleri</h2>
 <p class="muted">Twitch MP4 indirme izni, YouTube'da yeniden yayınlama izni değildir. Her yayıncı için yazılı kullanım izni kanıtı, izin verilen azami kaynak süresi ve GTA VI oyun görüntüsü için ayrı hak dayanağı kaydedilmeden otomatik yayın yapılmaz.</p>
@@ -110,13 +124,34 @@ async function loadPermissions(){
   }).join("")||"<tr><td colspan='5'>Henüz doğrulanmış kullanım izni kaydı yok. İzin kaydı olmayan yayıncılar otomatik yayın havuzuna alınmaz.</td></tr>";
  }catch(e){$("permissionRows").innerHTML="<tr><td colspan='5'>İzin kayıtları alınamadı: "+esc(e.message)+"</td></tr>";}
 }
+async function loadLicenses(){
+ const body=$("licenseRows");
+ if(!body)return;
+ try{
+  const result=await api("/api/licenses");
+  body.innerHTML=(result.licenses||[]).map(item=>{
+   const id=esc(item.id),status=String(item.status||"unknown");
+   const active=Number(item.active_activations||0),maximum=Number(item.max_activations||1);
+   const expiry=item.expires_at?esc(item.expires_at):"Süresiz";
+   return "<tr><td><b>"+esc(item.customer_label)+"</b><br><span class='mini'>"+id+"</span></td><td>"+esc(item.plan)+"<br>"+active+" / "+maximum+"</td><td>"+esc(status)+"<br>"+expiry+"</td><td>"+(status==="active"?"<button type='button' class='secondary' data-revoke-license='"+id+"'>LİSANSI İPTAL ET</button>":"—")+"</td></tr>";
+  }).join("")||"<tr><td colspan='4'>Henüz lisans oluşturulmadı.</td></tr>";
+  body.querySelectorAll("[data-revoke-license]").forEach(button=>{
+   button.onclick=async()=>{
+    if(!confirm("Bu müşteri lisansını iptal etmek istediğine emin misin?"))return;
+    button.disabled=true;
+    try{await api("/api/licenses/revoke",{license_id:button.getAttribute("data-revoke-license")});await loadLicenses();showMsg("Lisans iptal edildi.");}
+    catch(error){showMsg(error.message);button.disabled=false;}
+   };
+  });
+ }catch(error){body.innerHTML="<tr><td colspan='4'>Lisans sunucusu henüz dağıtılmadı veya kayıtlar alınamadı: "+esc(error.message)+"</td></tr>";}
+}
 async function loginCheck(){try{await api("/api/me");$("login").classList.add("hidden");$("app").classList.remove("hidden");await refresh();}catch(e){$("app").classList.add("hidden");$("login").classList.remove("hidden");}}
 async function refresh(){try{let system=null;try{system=await api("/api/system/status")}catch(e){}let readiness=null;try{readiness=await api("/api/system/production-readiness")}catch(e){}if(system){const checks=[["Public YouTube otomatik yayın",system.autoPublishEnabled],["Cloudflare D1",system.database],["Uygulama parolası",system.appPassword],["Twitch API",system.twitchClient],["GitHub Actions",system.githubToken],["Render geri bildirim anahtarı",system.renderWebhookSecret]];let detail="";if(readiness&&readiness.counts){const c=readiness.counts;detail="<p><b>GTA VI kaynak:</b> "+esc(c.gta6_verified_sources)+" · <b>Hakları doğrulanmış yayıncı:</b> "+esc(c.approved_rights_cleared_creators)+" · <b>Yayınlanabilir aday:</b> "+esc(c.currently_rights_eligible_candidates)+"</p>"+(Number(c.currently_rights_eligible_candidates||0)===0?"<p class='status-warn'>Otomatik yayın açık; ancak hakları doğrulanmış uygun aday bulunmadığından yeni public yükleme beklemede.</p>":"<p class='status-ok'>Hak kontrolünden geçen adaylar otomatik üretim havuzuna girebilir.</p>");}$("systemStatus").innerHTML="<p>Worker: <b>"+esc(system.version)+"</b></p>"+checks.map(([name,ok])=>"<p>"+(ok?"<span class='status-ok'>HAZIR</span>":"<span class='status-bad'>EKSİK</span>")+" · "+esc(name)+"</p>").join("")+detail}else{$("systemStatus").textContent="Bulut bağlantı tanılaması yeni Worker dağıtımından sonra kullanılabilir."}let twitch=null;try{twitch=await api("/api/twitch/status")}catch(error){}
 const twitchBox=$("twitchAccountStatus");
  if(twitchBox){
   twitchBox.innerHTML="<b class='status-ok'>HERKESE AÇIK KLİP TARAMASI AKTİF</b><p>Editör hesabı gerekmez. Resmî MP4 yoksa public Twitch clip page indirmesi denenir.</p>";
  }
- currentData=await api("/api/data");await loadPermissions();const s=currentData.sources||[],d=currentData.drafts||[];$("sources").textContent=s.length;$("drafts").textContent=d.length;$("queued").textContent=d.filter(x=>x.status==="queued_review").length;$("published").textContent=d.filter(x=>x.youtube_status==="published_public"&&x.youtube_url).length;
+ currentData=await api("/api/data");await loadPermissions();await loadLicenses();const s=currentData.sources||[],d=currentData.drafts||[];$("sources").textContent=s.length;$("drafts").textContent=d.length;$("queued").textContent=d.filter(x=>x.status==="queued_review").length;$("published").textContent=d.filter(x=>x.youtube_status==="published_public"&&x.youtube_url).length;
 $("sourceRows").innerHTML=s.map(x=>"<tr><td><b>"+esc(x.creator_name)+"</b><br>"+esc(x.title)+(x.relevance_status==="relevant"?"<br><span class='status-ok'>GTA VI kategorisi doğrulandı</span>":"")+"</td><td>"+esc(x.score==null?"-":x.score)+"/100</td><td>"+(x.media_analyzed_at?("Kalite "+esc(x.media_quality_score==null?"-":x.media_quality_score)+"/100<br>"+esc(x.source_width)+"×"+esc(x.source_height)+" · "+esc(x.source_fps)+" FPS<br>"+(x.source_has_audio?"Ses var":"Ses yok")+" · Sessizlik "+esc(Math.round(Number(x.silence_ratio||0)*100))+"%<br>Sahne geçişi: "+esc(x.scene_change_count==null?"-":x.scene_change_count)+" · Ortalama ses: "+esc(x.mean_volume_db==null?"-":x.mean_volume_db+" dB")):"Render analizi bekleniyor")+"</td><td>"+esc(x.relevance_status)+"</td><td><a target='_blank' rel='noopener' href='"+esc(x.source_url)+"'>Klibi aç</a></td></tr>").join("");
 $("draftRows").innerHTML=d.map(x=>{const st=String(x.job_status||x.status||"queued_review"),ready=st==="ready"&&!!x.output_key,busy=st==="processing";return "<tr><td><input type='checkbox' class='draft-select' value='"+esc(x.id)+"' "+(ready||busy?"":"checked")+" aria-label='Kaynağı seç'></td><td>"+esc(x.creator_name||"Bilinmiyor")+"</td><td>"+esc(x.title)+"</td><td>"+esc(st)+(x.youtube_status?"<br><span class='mini'>YouTube: "+esc(x.youtube_status)+"</span>":"")+(x.thumbnail_status?"<br><span class='mini'>Kapak: "+esc(x.thumbnail_status)+"</span>":"")+(x.instagram_status&&x.instagram_status!=="not_configured"?"<br><span class='mini'>Instagram: "+esc(x.instagram_status)+(x.instagram_url?" · <a target='_blank' rel='noopener' href='"+esc(x.instagram_url)+"'>aç</a>":"")+"</span>":"")+(x.tiktok_status&&x.tiktok_status!=="not_configured"?"<br><span class='mini'>TikTok: "+esc(x.tiktok_status)+" (taslak)</span>":"")+"</td><td><button type='button' class='view-button' data-view='"+esc(x.id)+"'>Görüntüle</button> <button type='button' data-render='"+esc(x.id)+"' "+(ready||busy?"disabled":"")+">"+(ready?"ÜRETİLDİ":busy?"İŞLENİYOR":"MP4 ÜRET")+"</button> "+(ready?(String(x.output_key||"").toLowerCase().endsWith(".mp4")?"<a class='button-link' target='_blank' rel='noopener' href='"+esc(x.output_key)+"'>MP4 İNDİR</a> "+(x.package_url?"<a class='button-link' target='_blank' rel='noopener' href='"+esc(x.package_url)+"'>PAKET ZIP</a>":""):"<a class='button-link' target='_blank' rel='noopener' href='"+esc(x.package_url||x.output_key)+"'>PAKET ZIP İNDİR</a>"):"")+"</td></tr>"}).join("");if(!d.length)$("draftRows").innerHTML="<tr><td colspan='5'>Henüz üretim paketi yok. Önce GTA VI keşfini ve paket oluşturmayı çalıştır.</td></tr>";}catch(e){showMsg(e.message);}}
 $("draftRows").addEventListener("click",async e=>{const view=e.target.closest("button[data-view]");if(view){e.preventDefault();e.stopPropagation();showDraft(view.getAttribute("data-view"));return;}const render=e.target.closest("button[data-render]");if(render){const id=render.getAttribute("data-render");render.disabled=true;render.textContent="BAŞLATILIYOR...";try{const r=await api("/api/render/dispatch",{draft_id:id});showMsg(r.already_exists?r.message:"MP4 üretimi başlatıldı. İş: "+r.job_id);await refresh()}catch(err){showMsg(err.message);render.disabled=false;render.textContent="MP4 ÜRET"}}});$("selectAllDrafts").onclick=()=>document.querySelectorAll("#draftRows .draft-select").forEach(x=>x.checked=true);$("clearDraftSelection").onclick=()=>document.querySelectorAll("#draftRows .draft-select").forEach(x=>x.checked=false);$("renderSelectedDrafts").onclick=async()=>{const ids=[...document.querySelectorAll("#draftRows .draft-select:checked")].map(x=>x.value),box=$("bulkRenderStatus"),btn=$("renderSelectedDrafts");if(!ids.length){showMsg("Önce üretilecek kaynakları seç.");return;}btn.disabled=true;box.classList.remove("hidden");let ok=0,failed=0;for(let i=0;i<ids.length;i++){box.textContent="Toplu üretim: "+(i+1)+"/"+ids.length+" hazırlanıyor...";try{const r=await api("/api/render/dispatch",{draft_id:ids[i]});if(r.already_exists&&r.status==="ready")ok++;else if(r.already_exists)ok++;else ok++;}catch(err){failed++;}}box.textContent="Toplu işlem tamamlandı. Başlatılan: "+ok+" · Başlatılamayan: "+failed+". Durum ve indirme bağlantıları aşağıdaki satırlarda gösteriliyor.";btn.disabled=false;await refresh();};
@@ -149,6 +184,18 @@ window.addEventListener("message",async event=>{
  if(event.origin!==location.origin||event.data?.type!=="twitch-connected")return;
  await refresh();showMsg("Twitch hesabı bağlandı. İndirme erişimi yalnızca editörü olduğun kanallarda çalışır.");
 });
+$("createLicenseBtn").onclick=async()=>{
+ const button=$("createLicenseBtn"),message=$("licenseMessage");
+ const customer=$("licenseCustomer").value.trim(),plan=$("licensePlan").value,max=Number($("licenseMaxActivations").value),expires=$("licenseExpires").value;
+ if(!customer){message.textContent="Müşteri adını gir.";message.classList.remove("hidden");return;}
+ button.disabled=true;button.textContent="OLUŞTURULUYOR...";
+ try{
+  const result=await api("/api/licenses/create",{customer_label:customer,plan,max_activations:max,expires_at:expires});
+  message.textContent="LİSANS ANAHTARI (BU ANAHTARI ŞİMDİ KOPYALA): "+result.license_key+"\nMüşteri: "+result.customer_label+" · Aktivasyon: "+result.max_activations+" · Bitiş: "+(result.expires_at||"Süresiz")+"\n"+result.warning;
+  message.classList.remove("hidden");$("licenseCustomer").value="";await loadLicenses();
+ }catch(error){message.textContent=error.message;message.classList.remove("hidden");}
+ finally{button.disabled=false;button.textContent="LİSANS ANAHTARI OLUŞTUR";}
+};
 $("refresh").onclick=async()=>{await refresh();showMsg("Panel yenilendi.")};
 $("logout").onclick=async()=>{await api("/api/logout",{});location.reload()};
 $("discover").onclick=async()=>{showMsg("GTA VI Twitch keşfi çalışıyor...");try{const r=await api("/api/discover",{});if(r.rate_limited){showMsg(r.message+"\nSon keşif: "+(r.last_discovery_at||"-")+"\nTekrar izin: "+(r.next_allowed_at||"-"));return;}showMsg("GTA VI keşfi tamamlandı"+"\nYayıncı: "+r.creators+"\nAlınan klip: "+r.clips+"\nYeni kaynak: "+r.saved+"\nTekrar kayıt: "+r.duplicates+"\nAlakasız klip atlandı: "+r.filtered+"\nOyun kategorisi: "+(r.game_id?"Doğrulandı":"Başlık filtresi kullanıldı"));await refresh()}catch(e){showMsg(e.message)}};
