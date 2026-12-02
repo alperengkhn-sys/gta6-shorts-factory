@@ -46,6 +46,8 @@ test("user-provided Dinah channel and clip are included as GTA VI discovery seed
 test("high-profile GTA VI channels are excluded without blocking the Dinah seed", () => {
   assert.ok(EXCLUDED_HIGH_PROFILE_GTA6_LOGINS.includes("xqc"));
   assert.equal(isExcludedHighProfileGta6Channel("KaiCenat"), true);
+  assert.equal(isExcludedHighProfileGta6Channel("LoserFruit"), true);
+  assert.equal(isExcludedHighProfileGta6Channel("extraemily"), true);
   assert.equal(isExcludedHighProfileGta6Channel("dinah"), false);
 });
 
