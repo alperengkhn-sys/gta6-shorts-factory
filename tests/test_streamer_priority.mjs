@@ -27,3 +27,32 @@ test("source-backed GTA VI women creator discovery hints are unique valid Twitch
     assert.match(login, /^[a-z0-9_]{1,25}$/);
   }
 });
+
+
+import {
+  GTA6_DISCOVERY_CHANNEL_LOGINS,
+  GTA6_DISCOVERY_CLIP_IDS,
+  EXCLUDED_HIGH_PROFILE_GTA6_LOGINS,
+  MAX_DISCOVERY_CLIP_VIEWS,
+  isExcludedHighProfileGta6Channel,
+  isWithinDiscoveryReachLimit
+} from "../src/streamer-priority.mjs";
+
+test("user-provided Dinah channel and clip are included as GTA VI discovery seeds", () => {
+  assert.ok(GTA6_DISCOVERY_CHANNEL_LOGINS.includes("dinah"));
+  assert.ok(GTA6_DISCOVERY_CLIP_IDS.includes("AbstemiousDeafJuiceTheRinger-qBv9zaNh_YxP90Ku"));
+});
+
+test("high-profile GTA VI channels are excluded without blocking the Dinah seed", () => {
+  assert.ok(EXCLUDED_HIGH_PROFILE_GTA6_LOGINS.includes("xqc"));
+  assert.equal(isExcludedHighProfileGta6Channel("KaiCenat"), true);
+  assert.equal(isExcludedHighProfileGta6Channel("dinah"), false);
+});
+
+test("recent discovery favors lower-reach clips, while preserving the explicit user seed", () => {
+  assert.equal(MAX_DISCOVERY_CLIP_VIEWS, 30000);
+  assert.equal(isWithinDiscoveryReachLimit({ id: "ordinary", view_count: 29999 }), true);
+  assert.equal(isWithinDiscoveryReachLimit({ id: "ordinary", view_count: 30001 }), false);
+  assert.equal(isWithinDiscoveryReachLimit({ id: "ordinary", view_count: 0 }), true);
+  assert.equal(isWithinDiscoveryReachLimit({ id: GTA6_DISCOVERY_CLIP_IDS[0], view_count: 999999 }), true);
+});
