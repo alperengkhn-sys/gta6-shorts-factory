@@ -114,3 +114,8 @@ Preserve all existing D1 records, including imported Twitch sources. Schema chan
 ## Small-creator Twitch discovery
 
 The GTA VI discovery pipeline only considers clips created in the last 7 days from Twitch channels whose broadcaster type is blank or Affiliate (Partner channels are excluded). Each channel's aggregate follower count is checked through Twitch Helix; channels above 100,000 followers, or whose follower count cannot be verified, are rejected. Candidate clips are capped at 15,000 views, and no more than two clips per channel are admitted per discovery cycle. Each source must still pass the separate creator reuse, game-footage, audio/music, quality, and YouTube policy checks before rendering or public upload. These reach filters reduce large-channel exposure but do not grant copyright permission or guarantee immunity from claims.
+
+
+### Live small-creator discovery (7.5)
+
+Discovery searches Twitch channels with `live_only=true` for the Grand Theft Auto VI category. It accepts only channels with at most 750 concurrent viewers, a non-Partner broadcaster type, and a verified follower total of at most 100,000. It then checks clips created in the latest 7-day window, accepting no more than 15,000 views and two clips per broadcaster per discovery cycle. Up to ten small creators are checked for clips per cycle. This is an audience-size filter, not a reuse license: creator permission, game-footage rights, audio/music rights, and YouTube reused-content requirements remain separate gates.
