@@ -601,11 +601,13 @@ async function discover(db,env){
  let female_streamers_found=0,female_clips_seen=0;
  let female_candidate_channels_checked=0,female_candidate_profiles_verified=0,female_candidate_clips_scanned=0,female_candidate_clips_added=0,female_candidate_lookup_errors=0;
  let seeded_creator_channels_checked=0,seeded_creator_profiles_verified=0,seeded_creator_clips_scanned=0,seeded_creator_clips_added=0,seeded_creator_lookup_errors=0,seeded_clips_found=0,high_reach_filtered=0;
+ let small_creator_candidates_checked=0,small_creator_candidates_accepted=0,small_creator_followers_unavailable=0,large_creator_filtered=0,creator_clip_cap_filtered=0;
  const creators=new Map(),femaleMatched=[];
- async function saveClip(clip,creatorFallback=null,isFemaleSeed=false){
+ async function saveClip(clip,creatorFallback=null,isFemaleSeed=false,followerCount=null){
   clips++;
   const creatorLogin=String(creatorFallback?.login||creatorFallback?.broadcaster_login||"").trim().toLowerCase();
-  if(isExcludedHighProfileGta6Channel(creatorLogin)){filtered++;return;}
+  if(isExcludedHighProfileGta6Channel(creatorLogin)){filtered++;large_creator_filtered++;return;}
+  if(!isSmallCreatorProfile(creatorFallback,followerCount)){filtered++;large_creator_filtered++;return;}
   if(!isWithinDiscoveryReachLimit(clip)){filtered++;high_reach_filtered++;return;}
   const clipDuration=Number(clip.duration||0);
   if(!Number.isFinite(clipDuration)||clipDuration<25){filtered++;short_duration++;return;}
@@ -619,14 +621,14 @@ async function discover(db,env){
   if(clip.broadcaster_id)creators.set(clip.broadcaster_id,{id:clip.broadcaster_id,display_name:creatorName});
   const exists=await db.prepare("SELECT id FROM sources WHERE twitch_clip_id=? OR source_url=? LIMIT 1").bind(clip.id,clip.url).first();
   if(exists){
-   await db.prepare("UPDATE sources SET platform='twitch',source_url=?,creator_name=?,title=?,twitch_clip_id=?,twitch_broadcaster_id=?,twitch_game_id=?,twitch_clip_duration=?,relevance_status='relevant' WHERE id=?")
-    .bind(clip.url,creatorName,title,clip.id,clip.broadcaster_id||creatorFallback?.id||null,gameId||clip.game_id||null,clipDuration,exists.id).run();
+   await db.prepare("UPDATE sources SET platform='twitch',source_url=?,creator_name=?,title=?,twitch_clip_id=?,twitch_broadcaster_id=?,twitch_game_id=?,twitch_clip_duration=?,relevance_status='relevant',small_creator_verified=1,twitch_creator_followers=? WHERE id=?")
+    .bind(clip.url,creatorName,title,clip.id,clip.broadcaster_id||creatorFallback?.id||null,gameId||clip.game_id||null,clipDuration,Math.round(Number(followerCount)),exists.id).run();
    await analyzeSource(db,{id:exists.id,title},clip.view_count||0,clipDuration);
    duplicates++;refreshed_existing++;return;
   }
   const id=uid();
-  await db.prepare("INSERT INTO sources(id,platform,source_url,creator_name,title,rights_status,twitch_game_id,relevance_status,twitch_broadcaster_id,twitch_clip_id,twitch_clip_duration) VALUES(?, 'twitch', ?, ?, ?, 'pending', ?, 'relevant', ?, ?, ?)")
-   .bind(id,clip.url,creatorName,title,gameId||clip.game_id||null,clip.broadcaster_id||creatorFallback?.id||null,clip.id,clipDuration).run();
+  await db.prepare("INSERT INTO sources(id,platform,source_url,creator_name,title,rights_status,twitch_game_id,relevance_status,twitch_broadcaster_id,twitch_clip_id,twitch_clip_duration,small_creator_verified,twitch_creator_followers) VALUES(?, 'twitch', ?, ?, ?, 'pending', ?, 'relevant', ?, ?, ?, 1, ?)")
+   .bind(id,clip.url,creatorName,title,gameId||clip.game_id||null,clip.broadcaster_id||creatorFallback?.id||null,clip.id,clipDuration,Math.round(Number(followerCount))).run();
   await analyzeSource(db,{id,title},clip.view_count||0,clipDuration);
   saved++;
  }
@@ -753,32 +755,79 @@ async function discover(db,env){
    const profile=profiles.get(id);
    return profile?.display_name||profile?.login||id;
   }));
+  // Strict micro/small creator check: no Partners and verified total followers <= 100k.
+  // Only the aggregate follower total is requested; no private follower list is read.
+  let followerAuth=null;
+  try{const connected=await userTwitchToken(db,env);followerAuth=connected?.access_token||null;}catch(error){small_creator_followers_unavailable++;}
+  const reachCandidates=new Map();
+  for(const clip of categoryClips){
+   const id=String(clip.broadcaster_id||""),profile=profiles.get(id);
+   if(!id||!profile?.login||!profile?.id||isExcludedHighProfileGta6Channel(profile.login)||!isWithinDiscoveryReachLimit(clip))continue;
+   const broadcasterType=String(profile.broadcaster_type??"").trim().toLowerCase();
+   if(broadcasterType==="partner"||(broadcasterType!==""&&broadcasterType!=="affiliate"))continue;
+   const views=Number(clip.view_count),current=reachCandidates.get(id);
+   if(!current||views<current.views)reachCandidates.set(id,{profile,views});
+  }
+  const orderedReachCandidates=[...reachCandidates.entries()].sort((a,b)=>a[1].views-b[1].views).slice(0,60);
+  const smallCreatorFollowersById=new Map(),smallCreatorIds=new Set();
+  if(followerAuth){
+   for(let i=0;i<orderedReachCandidates.length;i+=8){
+    const group=orderedReachCandidates.slice(i,i+8);
+    const checks=await Promise.all(group.map(async([id,item])=>({
+     id,item,count:await getCreatorFollowerCount(db,env,followerAuth,id,item.profile.display_name||item.profile.login)
+    })));
+    for(const check of checks){
+     small_creator_candidates_checked++;
+     if(check.count===null){small_creator_followers_unavailable++;continue;}
+     smallCreatorFollowersById.set(check.id,check.count);
+     if(isSmallCreatorProfile(check.item.profile,check.count)){
+      smallCreatorIds.add(check.id);small_creator_candidates_accepted++;
+     }else large_creator_filtered++;
+    }
+   }
+  }else{
+   small_creator_followers_unavailable+=orderedReachCandidates.length;
+  }
   const orderedClips=categoryClips.map((clip,index)=>({clip,index})).sort((a,b)=>{
    const aPriority=priorityBroadcasterIds.has(String(a.clip.broadcaster_id||""))?1:0;
    const bPriority=priorityBroadcasterIds.has(String(b.clip.broadcaster_id||""))?1:0;
    const aReach=Number(a.clip.view_count||0),bReach=Number(b.clip.view_count||0);
    return bPriority-aPriority||aReach-bReach||a.index-b.index;
   });
+  const creatorClipCounts=new Map();
   for(const item of orderedClips){
-   const profile=profiles.get(String(item.clip.broadcaster_id||""))||null;
+   const broadcasterId=String(item.clip.broadcaster_id||"");
+   if(!smallCreatorIds.has(broadcasterId))continue;
+   const existingCreatorCount=creatorClipCounts.get(broadcasterId)||0;
+   if(existingCreatorCount>=MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE){creator_clip_cap_filtered++;continue;}
+   const profile=profiles.get(broadcasterId)||null;
    const creatorFallback=profile?{...profile,broadcaster_login:profile.login}:null;
-   await saveClip(item.clip,creatorFallback,priorityBroadcasterIds.has(String(item.clip.broadcaster_id||"")));
+   const before=saved+refreshed_existing;
+   await saveClip(item.clip,creatorFallback,priorityBroadcasterIds.has(broadcasterId),smallCreatorFollowersById.get(broadcasterId));
+   if(saved+refreshed_existing>before)creatorClipCounts.set(broadcasterId,existingCreatorCount+1);
    if(saved+refreshed_existing>=10)break;
   }
  }
- // Final fallback uses only Twitch-returned channel IDs and clip records.
- if(saved+refreshed_existing<5){
+ // Final fallback also requires a verified small-channel profile and follower total.
+ if(saved+refreshed_existing<5&&followerAuth){
   const queries=["GTA VI","GTA 6","Grand Theft Auto VI"],channels=new Map();
   for(const q of queries){
    const found=await twitchGet("https://api.twitch.tv/helix/search/channels?query="+encodeURIComponent(q)+"&first=30",env,token);
    for(const channel of found)if(channel.id)channels.set(channel.id,channel);
   }
-  for(const creator of Array.from(channels.values()).slice(0,8)){
-   const items=await twitchGet("https://api.twitch.tv/helix/clips?broadcaster_id="+encodeURIComponent(creator.id)+"&first=20",env,token);
-   for(const clip of items){channel_fallback_clips++;await saveClip(clip,creator);}
+  const fallbackEnd=new Date(),fallbackStart=new Date(fallbackEnd.getTime()-7*24*60*60*1000);
+  const fallbackWindow="&started_at="+encodeURIComponent(fallbackStart.toISOString())+"&ended_at="+encodeURIComponent(fallbackEnd.toISOString());
+  for(const creator of Array.from(channels.values()).slice(0,30)){
+   const users=await twitchGet("https://api.twitch.tv/helix/users?id="+encodeURIComponent(creator.id),env,token),profile=users[0];
+   if(!profile||isExcludedHighProfileGta6Channel(profile.login))continue;
+   const followers=await getCreatorFollowerCount(db,env,followerAuth,profile.id,profile.display_name||profile.login);
+   if(!isSmallCreatorProfile(profile,followers))continue;
+   const page=await twitchGetPage("https://api.twitch.tv/helix/clips?broadcaster_id="+encodeURIComponent(profile.id)+"&first=100"+fallbackWindow,env,token);
+   for(const clip of page.items){channel_fallback_clips++;await saveClip(clip,profile,false,followers);}
+   if(saved+refreshed_existing>=10)break;
   }
  }
- return{creators:creators.size,clips,saved,duplicates,refreshed_existing,filtered,short_duration,wrong_category,high_reach_filtered,channel_fallback_clips,female_streamers_found,female_streamers_matched:femaleMatched,female_clips_seen,category_pages_scanned,category_clips_scanned,profile_lookup_errors,female_candidate_channels_checked,female_candidate_profiles_verified,female_candidate_clips_scanned,female_candidate_clips_added,female_candidate_lookup_errors,seeded_creator_channels_checked,seeded_creator_profiles_verified,seeded_creator_clips_scanned,seeded_creator_clips_added,seeded_creator_lookup_errors,seeded_clips_found,discovery_window_days:7,max_discovery_clip_views:30000,game_id:gameId||null};
+ return{creators:creators.size,clips,saved,duplicates,refreshed_existing,filtered,short_duration,wrong_category,high_reach_filtered,large_creator_filtered,creator_clip_cap_filtered,small_creator_candidates_checked,small_creator_candidates_accepted,small_creator_followers_unavailable,channel_fallback_clips,female_streamers_found,female_streamers_matched:femaleMatched,female_clips_seen,category_pages_scanned,category_clips_scanned,profile_lookup_errors,female_candidate_channels_checked,female_candidate_profiles_verified,female_candidate_clips_scanned,female_candidate_clips_added,female_candidate_lookup_errors,seeded_creator_channels_checked,seeded_creator_profiles_verified,seeded_creator_clips_scanned,seeded_creator_clips_added,seeded_creator_lookup_errors,seeded_clips_found,discovery_window_days:7,max_discovery_clip_views:MAX_DISCOVERY_CLIP_VIEWS,max_small_creator_followers:MAX_SMALL_CREATOR_FOLLOWERS,max_clips_per_creator:MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE,game_id:gameId||null};
 }
 function makeEditorialPackage(source){const originalTitle=String(source.title||"GTA VI Moment").trim(),clean=originalTitle.replace(/\s+/g," ").slice(0,110),t=clean.toLowerCase();let angle="moment",hook="This GTA 6 moment deserves a closer look.",narration="The title points to an interesting GTA 6 moment. Watch the sequence closely, notice the details, and decide what stands out most to you.",captions=["A GTA 6 MOMENT WORTH WATCHING","LOOK CLOSELY","WHAT STOOD OUT TO YOU?"],question="What would you have noticed first?";
 const rules=[{keys:["crash","car accident","collision","wreck","drift"],angle:"vehicle",hook:"One moment can change the whole drive in GTA 6.",narration:"This title points to a driving moment in GTA 6. Pay attention to the timing, the movement, and what happens around the vehicle. Would you have handled it differently?",captions:["GTA 6 DRIVING MOMENT","WATCH THE TIMING","HOW WOULD YOU REACT?"],question:"Would you have avoided it?"},{keys:["police","cop","cops","pd","shootout","gunfight","law enforcement","wanted","arrest","chase"],angle:"police",hook:"A GTA 6 police moment you don't want to miss.",narration:"This clip title suggests a police encounter in GTA 6. Watch how the situation develops and look for the detail that changes the moment. What would your next move be?",captions:["GTA 6 POLICE MOMENT","WATCH WHAT HAPPENS","WHAT'S YOUR NEXT MOVE?"],question:"Would you run or stay?"},{keys:["funny","laugh","hilarious","fail","embarrassing"],angle:"comedy",hook:"GTA 6 moments like this are hard to predict.",narration:"The title frames this as a funny GTA 6 moment. The fun is in the timing, so watch the full sequence before deciding what makes it work. Which part got you?",captions:["GTA 6 FUNNY MOMENT","THE TIMING IS EVERYTHING","DID YOU LAUGH?"],question:"Which part was funniest?"},{keys:["secret","hidden","easter egg","mystery"],angle:"discovery",hook:"Could this be a detail worth looking for in GTA 6?",narration:"This title points toward a possible hidden detail or mystery. Take a close look at what the clip actually shows and decide whether it reveals something easy to miss.",captions:["GTA 6 DETAIL TO CHECK","LOOK CLOSER","DID YOU SPOT IT?"],question:"Did you notice it immediately?"},{keys:["explosion","explode","bomb","fire"],angle:"explosion",hook:"Keep your eyes on this GTA 6 moment.",narration:"The title suggests an explosive moment in GTA 6. Watch the full sequence and pay attention to the build-up and timing. What detail stood out to you?",captions:["GTA 6 ACTION MOMENT","WATCH THE BUILD-UP","WHAT STOOD OUT?"],question:"Did you expect that?"},{keys:["fight","punch","battle","combat","attack"],angle:"combat",hook:"A split-second decision can change a GTA 6 fight.",narration:"This title suggests a combat moment. Watch the positioning and timing, then decide what move made the biggest difference. What would you have done?",captions:["GTA 6 COMBAT MOMENT","WATCH THE TIMING","YOUR NEXT MOVE?"],question:"Which move would you choose?"},{keys:["graphic","detail","realistic","realism","physics"],angle:"detail",hook:"This is the kind of GTA 6 detail worth examining.",narration:"The title draws attention to a visual or gameplay detail. Look closely at the actual footage and decide what makes this moment interesting. Is this the kind of detail you want to see more often?",captions:["GTA 6 DETAIL CHECK","LOOK AT THE SMALL THINGS","DID YOU NOTICE?"],question:"Would you like more details like this?"},{keys:["mission","heist","robbery"],angle:"mission",hook:"Every decision matters in a GTA 6 mission.",narration:"This title points to a mission or heist-related moment. Follow the sequence and pay attention to the choices being made. What would your approach have been?",captions:["GTA 6 MISSION MOMENT","WATCH THE DECISIONS","WHAT'S YOUR PLAN?"],question:"How would you approach it?"},{keys:["character","lucia","jason"],angle:"character",hook:"Let's take a closer look at this GTA 6 character moment.",narration:"The title points to a character-focused moment in GTA 6. Pay attention to the presentation and the details visible in the clip. What stands out most to you?",captions:["GTA 6 CHARACTER MOMENT","WATCH THE DETAILS","WHO STOOD OUT?"],question:"Which character interests you most?"}];
