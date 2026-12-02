@@ -19,6 +19,8 @@ on:
       - 'src/streamer-priority.mjs'
       - 'tests/test_streamer_priority.mjs'
       - 'src/render-batch-policy.mjs'
+      - 'src/license-policy.mjs'
+      - 'tests/test_license_policy.mjs'
       - 'tests/test_render_batch_policy.mjs'
       - '.github/workflows/render-short.yml'
       - '.github/workflows/deploy-worker.yml'
@@ -55,6 +57,10 @@ jobs:
           /tmp/actionlint -color
       - name: Check Worker JavaScript syntax
         run: node --input-type=module --check < src/index.js
+      - name: Check license policy module syntax
+        run: node --check src/license-policy.mjs
+      - name: Test commercial license policy and activation limits
+        run: node --test tests/test_license_policy.mjs
       - name: Test automatic five-to-ten publish batch policy
         run: node --test tests/test_render_batch_policy.mjs
       - name: Test per-video multilingual YouTube SEO metadata
