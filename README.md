@@ -76,7 +76,7 @@ The current YouTube refresh-token test confirmed `youtube.upload`. That scope is
 
 ## Optional social destinations
 
-The render workflow can publish an Instagram Reel when the Instagram Login API credentials and publishing permission are configured. It can also upload a TikTok draft to the creator's inbox. TikTok public Direct Post is intentionally not enabled in the unattended batch: it requires an approved app and creator confirmation for each post. Full setup and legal prerequisites are documented in [Multi-platform and licensing](docs/MULTI-PLATFORM-AND-LICENSING.md).
+The render workflow can publish an Instagram Reel when the Instagram Login API credentials and publishing permission are configured. TikTok uses the Upload to Inbox flow only: the job confirms inbox delivery and the creator completes the post in TikTok. Public Direct Post is not implemented for this third-party Twitch-clip republishing workflow because TikTok's Content Sharing Guidelines exclude apps that copy arbitrary content from other platforms. Full setup and platform prerequisites are documented in [Multi-platform and licensing](docs/MULTI-PLATFORM-AND-LICENSING.md).
 
 The current source queue is still rights-gated. A public Twitch clip is not a commercial redistribution licence, and Rockstar/Take-Two's general fan-use policy is non-commercial. Do not promise a 5–10 video daily result until the channel has a sufficient pool of sources cleared for the actual commercial use.
 

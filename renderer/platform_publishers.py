@@ -2,9 +2,9 @@
 """Optional social destinations for one rendered short.
 
 Instagram Reels can be published through the Instagram API when an authorized
-professional account and a public video URL are configured. TikTok is uploaded
-to the creator's inbox as a draft: TikTok requires creator-facing consent and
-an audited Direct Post app before public direct posting can be enabled.
+professional account and a public video URL are configured. TikTok uses the
+creator-inbox upload flow only. Public Direct Post is intentionally excluded
+from this third-party Twitch-clip republishing workflow.
 """
 from __future__ import annotations
 
@@ -135,59 +135,6 @@ def _upload_tiktok_file(upload_url: str, video_path: Path) -> None:
                 raise RuntimeError(f"TikTok chunk upload failed (HTTP {exc.code}): {detail}") from exc
 
 
-def upload_tiktok_direct(video_path: Path, title: str) -> tuple[str, str]:
-    token = os.environ.get("TIKTOK_ACCESS_TOKEN", "").strip()
-    if not token:
-        return "not_configured", ""
-    if not video_path.is_file() or video_path.stat().st_size <= 0:
-        raise RuntimeError("TikTok direct post requires the rendered MP4.")
-    info = http_json(
-        "https://open.tiktokapis.com/v2/post/publish/creator_info/query/",
-        method="POST",
-        token=token,
-        payload={},
-    )
-    creator = info.get("data") or {}
-    options = [str(x) for x in (creator.get("privacy_level_options") or [])]
-    requested = os.environ.get("TIKTOK_PRIVACY_LEVEL", "PUBLIC_TO_EVERYONE").strip()
-    privacy = requested if requested in options else ""
-    if not privacy:
-        raise RuntimeError(
-            "TikTok Direct Post cannot use the requested privacy level; "
-            f"available options: {', '.join(options) or 'none'}"
-        )
-    size = video_path.stat().st_size
-    chunk_size = 10 * 1024 * 1024
-    chunks = max(1, math.ceil(size / chunk_size))
-    init = http_json(
-        "https://open.tiktokapis.com/v2/post/publish/video/init/",
-        method="POST",
-        token=token,
-        payload={
-            "post_info": {
-                "title": title[:2200],
-                "privacy_level": privacy,
-                "disable_duet": False,
-                "disable_comment": False,
-                "disable_stitch": False,
-            },
-            "source_info": {
-                "source": "FILE_UPLOAD",
-                "video_size": size,
-                "chunk_size": min(chunk_size, size),
-                "total_chunk_count": chunks,
-            },
-        },
-    )
-    data = init.get("data") or {}
-    upload_url = str(data.get("upload_url") or "")
-    publish_id = str(data.get("publish_id") or "")
-    if not upload_url or not publish_id:
-        raise RuntimeError("TikTok Direct Post did not return upload_url/publish_id.")
-    _upload_tiktok_file(upload_url, video_path)
-    return "published", publish_id
-
-
 def upload_tiktok_draft(video_path: Path) -> tuple[str, str]:
     token = os.environ.get("TIKTOK_ACCESS_TOKEN", "").strip()
     if not token:
@@ -212,7 +159,32 @@ def upload_tiktok_draft(video_path: Path) -> tuple[str, str]:
     if not upload_url or not publish_id or not upload_url.startswith("https://"):
         raise RuntimeError("TikTok did not return a valid inbox upload URL and publish ID.")
     _upload_tiktok_file(upload_url, video_path)
-    return "draft_uploaded", publish_id
+    # File transfer is asynchronous on TikTok. Confirm inbox delivery before
+    # recording a successful draft upload.
+    status_url = "https://open.tiktokapis.com/v2/post/publish/status/fetch/"
+    for attempt in range(24):
+        status_response = http_json(
+            status_url,
+            method="POST",
+            token=token,
+            payload={"publish_id": publish_id},
+        )
+        status_data = status_response.get("data") or {}
+        state = str(status_data.get("status") or "").upper()
+        if state == "SEND_TO_USER_INBOX":
+            return "draft_uploaded", publish_id
+        if state == "PUBLISH_COMPLETE":
+            # Upload-to-Inbox completion is not proof that the post is public.
+            return "creator_completed", publish_id
+        if state == "FAILED":
+            reason = str(status_data.get("fail_reason") or "unknown failure")
+            raise RuntimeError("TikTok rejected the inbox draft: " + reason)
+        print(f"TIKTOK_PROCESSING_WAIT: {state or 'UNKNOWN'} {attempt + 1}/24", flush=True)
+        if attempt < 23:
+            time.sleep(10)
+    # Preserve the publish ID for diagnosis, but do not claim inbox delivery.
+    return "processing", publish_id
+
 
 def main() -> int:
     video_url = os.environ.get("PUBLIC_VIDEO_URL", "").strip()
@@ -223,7 +195,7 @@ def main() -> int:
     errors = []
     for name, action in (
         ("instagram", lambda: publish_instagram(video_url, title, description)),
-        ("tiktok", lambda: upload_tiktok_direct(video, title) if os.environ.get("TIKTOK_PUBLISH_MODE", "draft").strip().lower() == "direct" else upload_tiktok_draft(video)),
+        ("tiktok", lambda: upload_tiktok_draft(video)),
     ):
         try:
             status, link = action()

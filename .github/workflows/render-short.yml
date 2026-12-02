@@ -386,8 +386,6 @@ jobs:
           INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
           META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION }}
           TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
-          TIKTOK_PUBLISH_MODE: ${{ vars.TIKTOK_PUBLISH_MODE || 'draft' }}
-          TIKTOK_PRIVACY_LEVEL: ${{ vars.TIKTOK_PRIVACY_LEVEL || 'PUBLIC_TO_EVERYONE' }}
         run: python renderer/platform_publishers.py
       - name: Record successful YouTube upload to prevent duplicates
         if: startsWith(steps.youtube.outputs.upload_status, 'uploaded_') && steps.render.outputs.rejected != 'true'

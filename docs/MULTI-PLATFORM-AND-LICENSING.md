@@ -16,11 +16,11 @@ Do not add tokens to source files, workflow inputs, or the delivery ZIP. Configu
 
 ## TikTok
 
-The adapter deliberately uses TikTok's Upload to Inbox flow, with the video.upload scope. Configure GitHub Actions secret TIKTOK_ACCESS_TOKEN for the TikTok account that authorized the app.
+The adapter uses TikTok's Upload to Inbox flow only, with the video.upload scope. Configure GitHub Actions secret TIKTOK_ACCESS_TOKEN for the TikTok account that authorized the app.
 
-A successful upload is recorded as draft_uploaded, not published. TikTok sends the creator an inbox notification; the creator must review and complete the post inside TikTok. The adapter does not pretend that an inbox draft is a public upload.
+After the MP4 is transferred, the adapter polls TikTok's Get Post Status endpoint. It reports draft_uploaded only after TikTok confirms SEND_TO_USER_INBOX. If processing is still underway when the polling window ends, it reports processing instead of claiming the draft was delivered. The creator must review and finish the post inside TikTok; an inbox upload is not a public post.
 
-TikTok Direct Post is not enabled by this unattended batch. Public Direct Post requires an approved video.publish scope and an audited app, and the integration must query creator information and collect the creator's explicit consent for the specific post. Do not bypass those platform requirements or silently convert an inbox draft into a public post.
+Public Direct Post is intentionally not implemented in this Twitch-clip republishing workflow. TikTok's Content Sharing Guidelines say API clients should facilitate creators posting their own original content, and specifically identify apps that copy arbitrary content from other platforms or simply upload to accounts managed by the app operator as unacceptable use cases. This factory selects third-party Twitch clips for a separate channel, so enabling unattended TikTok Direct Post would be an unsuitable use of that API. See [TikTok Content Sharing Guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines), [Direct Post requirements](https://developers.tiktok.com/doc/content-posting-api-reference-direct-post), and [Get Post Status](https://developers.tiktok.com/doc/content-posting-api-reference-get-video-status).
 
 ## Rights and the GTA VI source bottleneck
 
