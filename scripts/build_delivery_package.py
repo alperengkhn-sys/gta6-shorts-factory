@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE_FILES = {
-    "README.md", "package.json", "wrangler.toml", ".gitignore",
+    "README.md", "package.json", "wrangler.toml", "CUSTOMER-WRANGLER-EXAMPLE.toml", ".gitignore",
 }
 INCLUDE_DIRS = {
     "src", "renderer", "branding", "docs", "tests", "scripts", ".github/workflows",
@@ -47,7 +47,10 @@ def main() -> int:
         "contains_live_database": False,
         "contains_secrets": False,
         "preserves_published_source_markers": True,
-        "scope": "Twitch GTA VI discovery + YouTube public publishing + optional Instagram Reels publishing",
+        "scope": "Twitch GTA VI discovery + YouTube public publishing + optional Instagram Reels publishing + vendor-hosted online license activation",
+        "license_server": "https://gta6-shorts-engine.alperen-gkhn.workers.dev",
+        "license_keys_stored_as_hashes": True,
+        "tamper_proof_drm": False,
     }
     with ZipFile(output, "w", ZIP_DEFLATED, compresslevel=9) as archive:
         for rel in sorted(INCLUDE_FILES):
