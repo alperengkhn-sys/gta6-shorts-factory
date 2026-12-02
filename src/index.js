@@ -603,6 +603,7 @@ async function discover(db,env){
  let female_candidate_channels_checked=0,female_candidate_profiles_verified=0,female_candidate_clips_scanned=0,female_candidate_clips_added=0,female_candidate_lookup_errors=0;
  let seeded_creator_channels_checked=0,seeded_creator_profiles_verified=0,seeded_creator_clips_scanned=0,seeded_creator_clips_added=0,seeded_creator_lookup_errors=0,seeded_clips_found=0,high_reach_filtered=0;
  let small_creator_candidates_checked=0,small_creator_candidates_accepted=0,small_creator_followers_unavailable=0,large_creator_filtered=0,creator_clip_cap_filtered=0;
+ let followerAuth=null;
  const creators=new Map(),femaleMatched=[];
  async function saveClip(clip,creatorFallback=null,isFemaleSeed=false,followerCount=null){
   clips++;
@@ -758,7 +759,6 @@ async function discover(db,env){
   }));
   // Strict micro/small creator check: no Partners and verified total followers <= 100k.
   // Only the aggregate follower total is requested; no private follower list is read.
-  let followerAuth=null;
   try{const connected=await userTwitchToken(db,env);followerAuth=connected?.access_token||null;}catch(error){small_creator_followers_unavailable++;}
   const reachCandidates=new Map();
   for(const clip of categoryClips){
