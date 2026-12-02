@@ -10,8 +10,9 @@ test("active perpetual license is valid", () => {
   assert.equal(licenseState({ status: "active", expires_at: null }, Date.now()), "active");
 });
 
-test("active license with future expiry is valid", () => {
+test("active license with future datetime or date-only expiry is valid", () => {
   assert.equal(licenseState({ status: "active", expires_at: "2099-12-31T23:59:59Z" }, Date.now()), "active");
+  assert.equal(licenseState({ status: "active", expires_at: "2099-12-31" }, Date.now()), "active");
 });
 
 test("revoked license is rejected", () => {
