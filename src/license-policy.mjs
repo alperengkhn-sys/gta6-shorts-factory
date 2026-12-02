@@ -5,9 +5,9 @@ export function licenseState(license, now = Date.now()) {
     return "revoked";
   }
   const rawExpiry = license.expires_at == null ? "" : String(license.expires_at).trim();
-  const normalizedExpiry = /^\\d{4}-\\d{2}-\\d{2}$/.test(rawExpiry)
+  const normalizedExpiry = /^\d{4}-\d{2}-\d{2}$/.test(rawExpiry)
     ? rawExpiry + "T23:59:59Z"
-    : rawExpiry.replace(" ", "T") + (rawExpiry && !/[zZ]|[+-]\\d{2}:?\\d{2}$/.test(rawExpiry) ? "Z" : "");
+    : rawExpiry.replace(" ", "T") + (rawExpiry && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(rawExpiry) ? "Z" : "");
   const expiry = rawExpiry ? Date.parse(normalizedExpiry) : null;
   if (expiry !== null && (!Number.isFinite(expiry) || expiry <= now)) return "expired";
   return "active";
