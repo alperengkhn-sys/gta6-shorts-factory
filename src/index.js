@@ -1391,27 +1391,56 @@ if(path==="/api/discover"&&method==="POST"){
 if(path==="/api/prepare"&&method==="POST"){await ensureSchema(env.DB);const prepared=await prepareAll(env.DB);const rendering=await dispatchQueuedRenders(env.DB,env,10,true);return json({...prepared,rendering});}
 if(path==="/api/render/dispatch"&&method==="POST"){const data=await readBody(request);const result=await dispatchRender(env.DB,env,String(data.draft_id||""),data.evidence_reference,data.authorization_confirmation);return result.error?json({error:result.error},400):json(result);}
 if(path==="/api/source/quick"&&method==="POST"){
-if(!await authorized(request,env))return json({error:"Giriş gerekli."},401);
-const data=await readBody(request),clipUrl=String(data.url||"").trim();
-let clipSlug=null;
-try{const u=new URL(clipUrl),host=u.hostname.toLowerCase().replace(/^www\./,"");if(host==="clips.twitch.tv")clipSlug=u.pathname.split("/").filter(Boolean)[0]||null;else if(host==="twitch.tv"){const p=u.pathname.split("/").filter(Boolean),i=p.findIndex(x=>x.toLowerCase()==="clip");if(i>=0&&p[i+1]&&!p[i+2])clipSlug=p[i+1];}}catch{}
-if(!clipSlug)return json({error:"Geçerli bir Twitch klip bağlantısı yapıştır. Örnek: twitch.tv/yayıncı/clip/KlipKodu"},400);
-
-const appToken=await twitchToken(env),clipRows=await twitchGet("https://api.twitch.tv/helix/clips?id="+encodeURIComponent(clipSlug),env,appToken),clip=clipRows[0];
-if(!clip)return json({error:"Twitch bu klibi bulamadı veya klip artık erişilebilir değil."},404);
-if(Number(clip.duration||0)<25)return json
-const gameId=await getGta6GameId(env,appToken),clipGameRows=clip.game_id?await twitchGet("https://api.twitch.tv/helix/games?id="+encodeURIComponent(clip.game_id),env,appToken):[],clipGameName=String(clipGameRows[0]?.name||"").trim().toLowerCase();
-const categoryConfirmed=(!!gameId&&String(clip.game_id||"")===String(gameId))||clipGameName==="grand theft auto vi"||clipGameName==="gta vi";
-if(!categoryConfirmed)return json({error:"Bu klibin Twitch kategorisi GTA VI olarak doğrulanamadı ("+(clipGameRows[0]?.name||"kategori boş")+"). MP4 üretimi başlatılmadı."},400);
-const canonicalUrl="https://www.twitch.tv/"+String(clip.broadcaster_name||"channel").toLowerCase()+"/clip/"+clip.id;
-let source=await env.DB.prepare("SELECT id FROM sources WHERE twitch_clip_id=? OR source_url=? LIMIT 1").bind(clip.id,canonicalUrl).first(),sourceId;
-if(source){sourceId=source.id;await env.DB.prepare("UPDATE sources SET platform='twitch',source_url=?,creator_name=?,title=?,rights_status='pending',twitch_clip_id=?,twitch_broadcaster_id=?,twitch_game_id=?,twitch_clip_duration=?,relevance_status='relevant' WHERE id=?").bind(canonicalUrl,clip.broadcaster_name||"Twitch",clip.title||"GTA VI clip",clip.id,clip.broadcaster_id,clip.game_id||null,Number(clip.duration||0),sourceId).run();}
-else{sourceId=uid();await env.DB.prepare("INSERT INTO sources(id,platform,source_url,creator_name,title,rights_status,twitch_clip_id,twitch_broadcaster_id,twitch_game_id,twitch_clip_duration,relevance_status) VALUES(?,'twitch',?,?,?,'pending',?,?,?,?,'relevant')").bind(sourceId,canonicalUrl,clip.broadcaster_name||"Twitch",clip.title||"GTA VI clip",clip.id,clip.broadcaster_id,clip.game_id||null,Number(clip.duration||0)).run();}
-await analyzeSource(env.DB,{id:sourceId,title:clip.title||"GTA VI clip"},clip.view_count||0,clip.duration||30);
-const prepared=await prepareAll(env.DB),draft=await env.DB.prepare("SELECT id FROM shorts_drafts WHERE source_id=? LIMIT 1").bind(sourceId).first();
-if(!draft)return json({error:"Klip doğrulandı ancak üretim paketi oluşturulamadı.",prepared},400);
-const result=await dispatchRender(env.DB,env,draft.id,"","owner-confirmed");
-return result.error?json({error:result.error},400):json({ok:true,job_id:result.job_id,draft_id:draft.id,status:result.status,prepared});
+ if(!await authorized(request,env))return json({error:"Giriş gerekli."},401);
+ await ensureSchema(env.DB);await ensureTwitchSchema(env.DB);
+ const data=await readBody(request),clipUrl=String(data.url||"").trim();
+ let clipSlug=null;
+ try{
+  const u=new URL(clipUrl),host=u.hostname.toLowerCase().replace(/^www\./,"");
+  if(host==="clips.twitch.tv")clipSlug=u.pathname.split("/").filter(Boolean)[0]||null;
+  else if(host==="twitch.tv"){
+   const parts=u.pathname.split("/").filter(Boolean),i=parts.findIndex(x=>x.toLowerCase()==="clip");
+   if(i>=0&&parts[i+1]&&!parts[i+2])clipSlug=parts[i+1];
+  }
+ }catch{}
+ if(!clipSlug)return json({error:"Geçerli bir Twitch klip bağlantısı yapıştır."},400);
+ const appToken=await twitchToken(env);
+ const clipRows=await twitchGet("https://api.twitch.tv/helix/clips?id="+encodeURIComponent(clipSlug),env,appToken);
+ const clip=clipRows[0];
+ if(!clip)return json({error:"Twitch bu klibi bulamadı veya klip artık erişilebilir değil."},404);
+ if(Number(clip.duration||0)<25)return json({error:"Klip 25 saniyeden kısa; kaynak reddedildi."},400);
+ if(!isWithinDiscoveryReachLimit(clip))return json({error:"Klip 15.000 görüntülenme sınırını aşıyor; yalnızca küçük erişimli klipler kabul edilir."},400);
+ const profileRows=await twitchGet("https://api.twitch.tv/helix/users?id="+encodeURIComponent(clip.broadcaster_id||""),env,appToken);
+ const profile=profileRows[0];
+ if(!profile)return json({error:"Yayıncı profili Twitch API ile doğrulanamadı."},400);
+ if(isExcludedHighProfileGta6Channel(profile.login))return json({error:"Bu yayıncı büyük kanal hariç listesinde."},400);
+ let connected=null;
+ try{connected=await userTwitchToken(env.DB,env);}catch{}
+ if(!connected?.access_token)return json({error:"Küçük yayıncı doğrulaması için Twitch hesabını bağla."},400);
+ const followerCount=await getCreatorFollowerCount(env.DB,env,connected.access_token,profile.id,profile.display_name||profile.login);
+ if(!isSmallCreatorProfile(profile,followerCount))return json({error:"Bu yayıncı küçük kanal şartını karşılamıyor: Partner kanallar veya 100.000 üzeri takipçili/doğrulanamayan kanallar kabul edilmez."},400);
+ const gameId=await getGta6GameId(env,appToken);
+ const clipGameRows=clip.game_id?await twitchGet("https://api.twitch.tv/helix/games?id="+encodeURIComponent(clip.game_id),env,appToken):[];
+ const clipGameName=String(clipGameRows[0]?.name||"").trim().toLowerCase();
+ const categoryConfirmed=(!!gameId&&String(clip.game_id||"")===String(gameId))||clipGameName==="grand theft auto vi"||clipGameName==="gta vi";
+ if(!categoryConfirmed)return json({error:"Bu klibin Twitch kategorisi GTA VI olarak doğrulanamadı; MP4 üretimi başlatılmadı."},400);
+ const creatorName=String(profile.display_name||clip.broadcaster_name||"Twitch");
+ const canonicalUrl="https://www.twitch.tv/"+String(profile.login||"channel").toLowerCase()+"/clip/"+clip.id;
+ let source=await env.DB.prepare("SELECT id FROM sources WHERE twitch_clip_id=? OR source_url=? LIMIT 1").bind(clip.id,canonicalUrl).first(),sourceId;
+ if(source){
+  sourceId=source.id;
+  await env.DB.prepare("UPDATE sources SET platform='twitch',source_url=?,creator_name=?,title=?,rights_status='pending',twitch_clip_id=?,twitch_broadcaster_id=?,twitch_game_id=?,twitch_clip_duration=?,relevance_status='relevant',small_creator_verified=1,twitch_creator_followers=? WHERE id=?")
+   .bind(canonicalUrl,creatorName,clip.title||"GTA VI clip",clip.id,clip.broadcaster_id,clip.game_id||null,Number(clip.duration||0),Math.round(followerCount),sourceId).run();
+ }else{
+  sourceId=uid();
+  await env.DB.prepare("INSERT INTO sources(id,platform,source_url,creator_name,title,rights_status,twitch_clip_id,twitch_broadcaster_id,twitch_game_id,twitch_clip_duration,relevance_status,small_creator_verified,twitch_creator_followers) VALUES(?,'twitch',?,?,?,'pending',?,?,?,?, 'relevant',1,?)")
+   .bind(sourceId,canonicalUrl,creatorName,clip.title||"GTA VI clip",clip.id,clip.broadcaster_id,clip.game_id||null,Number(clip.duration||0),Math.round(followerCount)).run();
+ }
+ await analyzeSource(env.DB,{id:sourceId,title:clip.title||"GTA VI clip"},clip.view_count||0,clip.duration||30);
+ const prepared=await prepareAll(env.DB),draft=await env.DB.prepare("SELECT id FROM shorts_drafts WHERE source_id=? LIMIT 1").bind(sourceId).first();
+ if(!draft)return json({error:"Klip doğrulandı ancak üretim paketi oluşturulamadı.",prepared},400);
+ const result=await dispatchRender(env.DB,env,draft.id,"","owner-confirmed");
+ return result.error?json({error:result.error},400):json({ok:true,job_id:result.job_id,draft_id:draft.id,status:result.status,prepared});
 }
 if(path==="/api/source/manual"&&method==="POST"){const data=await readBody(request);if(!data.url||!/^https?:\/\//i.test(data.url))return json({error:"Geçerli bir kaynak URL gir."},400);const exists=await env.DB.prepare("SELECT id FROM sources WHERE source_url=? LIMIT 1").bind(data.url).first();if(exists)return json({error:"Bu kaynak zaten kayıtlı."},409);const id=uid(),title=data.title||"Untitled",isRelevant=isGta6Relevant(title);await env.DB.prepare(`INSERT INTO sources(id,platform,source_url,creator_name,title,rights_status,relevance_status) VALUES(?,?,?,?,?,'pending',?)`).bind(id,"manual",data.url,data.creator||"Unknown",title,isRelevant?"relevant":"unknown").run();await analyzeSource(env.DB,{id,title});return json({ok:true,id,relevance_status:isRelevant?"relevant":"unknown"});}
 return json({error:"Endpoint bulunamadı.",version:VERSION},404);
