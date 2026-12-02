@@ -12,18 +12,18 @@ import {
   batchCompletionStatus
 } from "./render-batch-policy.mjs";
 
-const VERSION = "GTA6-FACTORY-7.3-ONLINE-LICENSE-SERVER";
+const VERSION = "GTA6-FACTORY-7.4-SMALL-CREATOR-GATE";
 // Production is started only by the once-daily Worker cron.
 const MIN_AUTOMATIC_PUBLISHES_PER_CYCLE = MIN_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_RENDERS_PER_CYCLE = MAX_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_ATTEMPTS_PER_CYCLE = MAX_BATCH_ATTEMPTS;
 
 const HTML = String.raw`<!doctype html>
-<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GTA6 Shorts Factory 7.3</title>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GTA6 Shorts Factory 7.4</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b0d12;color:#e8eaf0;font:14px Arial}main{max-width:1150px;margin:30px auto;padding:0 16px}h1{font-size:27px}h2{font-size:18px;margin-top:25px}.panel{background:#141923;border:1px solid #293243;border-radius:12px;padding:18px;margin:14px 0}.muted{color:#9299a8}button{background:#8b5cf6;color:white;border:0;padding:11px 15px;border-radius:7px;cursor:pointer;margin:4px;font-weight:bold}.secondary{background:#30394a}input{background:#0d1119;border:1px solid #343d4d;color:white;padding:11px;border-radius:7px;width:100%;margin:7px 0}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.stat{background:#0e131d;padding:15px;border-radius:9px}.stat strong{display:block;font-size:26px;margin-top:8px}.notice{background:#202b3a;padding:12px;border-radius:8px;margin-top:12px;white-space:pre-wrap}.hidden{display:none}.status-ok{color:#86efac;font-weight:bold}.status-warn{color:#facc15;font-weight:bold}.status-bad{color:#f87171;font-weight:bold}.mini{font-size:12px;color:#9aa3b2}.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid #293140;vertical-align:top}th{color:#aeb8ca}textarea{width:100%;min-height:300px;background:#0d1119;color:white;border:1px solid #343d4d;padding:10px;border-radius:7px;line-height:1.5}a{color:#b69aff}.detail-box{background:#0e131d;border:1px solid #30394a;border-radius:9px;padding:15px;margin-top:12px}.detail-box h3{margin-top:0}.view-button{background:#30394a}.button-link{display:inline-block;background:#166534;color:white;text-decoration:none;padding:8px 11px;border-radius:7px;font-weight:600;font-size:13px}.draft-select{width:18px;height:18px;accent-color:#8b5cf6}
 </style></head><body><main>
-<h1>GTA6 SHORTS FACTORY</h1><div class="muted">GTA6-FACTORY-7.3 · Daily Automatic Publishing · Rights-Gated Twitch Discovery · Shorts Render · Public YouTube Publishing</div>
+<h1>GTA6 SHORTS FACTORY</h1><div class="muted">GTA6-FACTORY-7.4 · Small-Creator-Only Twitch Discovery · Rights-Gated Shorts Render · Public YouTube Publishing</div>
 <section id="login" class="panel hidden"><h2>Panel girişi</h2><input id="password" type="password" placeholder="APP_PASSWORD"><button id="loginBtn">Giriş yap</button><div id="loginMsg" class="notice hidden"></div></section>
 <div id="app" class="hidden">
 <section class="panel" id="quickClipPanel" style="border:2px solid #16a34a;background:#102019;padding:22px"><h2 style="margin-top:0">TWITCH KLİBİNİ FABRİKAYA GÖNDER</h2><p class="muted">Fabrika GTA VI kliplerini Twitch'te otomatik keşfeder ve 9:16 Shorts'a dönüştürür. Otomatik public yayın açıktır; ancak yalnızca yayıncı yeniden kullanım izni, oyun görüntüsü ve ses/müzik hakları doğrulanmış kaynaklar yüklenir. Video başına onay gerekmez; izinli kaynak yoksa yayın yapılmaz.</p><input id="quickClipUrl" type="url" placeholder="https://www.twitch.tv/.../clip/..."><button id="quickClipProduce" style="width:100%;padding:15px;font-size:15px;background:#16a34a">FABRİKAYA GÖNDER VE YAYINLA</button><div id="quickClipResult" class="notice hidden"></div></section>
@@ -34,7 +34,7 @@ const HTML = String.raw`<!doctype html>
 <h2>Herkese açık Twitch klipleri</h2>
 <div id="twitchAccountStatus" class="notice">Gerçek Twitch hesapları ve GTA VI klipleri doğrulanarak taranır. Editör hesabı gerekmez.</div>
 <button type="button" id="twitchConnectBtn" style="display:none" aria-hidden="true">Optional Twitch API connection</button>
-<p class="muted">Öncelik, Twitch GTA VI kliplerindeki yayıncıların herkese açık biyografilerinde kadın içerik üreticisi olduklarını açıkça belirtmelerine göre verilir. Profilinde bunu belirtmeyen yayıncılar genel klip havuzunda kalır; isim veya görselden cinsiyet tahmin edilmez. Resmî MP4 adresi yoksa yalnızca herkese açık klip sayfası yedek indirmeyle denenir. Gizli/aboneye özel klipler kullanılmaz.</p>
+<p class="muted">Keşif yalnızca son 7 günde oluşturulmuş GTA VI kliplerini tarar. Partner kanallar ve yüksek erişimli yayıncılar elenir; takipçi toplamı doğrulanabilen en fazla 100.000 takipçili normal/Affiliate kanallar seçilir. Klip sınırı 15.000 görüntülenme, kanal başına döngüde en fazla 2 kliptir. Takipçi sayısı alınamazsa kaynak reddedilir. Resmî MP4 adresi yoksa herkese açık klip sayfası yedek indirmeyle denenir. Bu küçük kanal filtresi, yayıncı/oyun/ses kullanım haklarının yerine geçmez.</p>
 </section>
 <section class="panel"><h2>Twitch kaynak alma</h2><p class="muted">Twitch'in gerçek GTA VI kategori klip akışı sayfalı taranır. Biyografisinde kadın yayıncı/üretici olduğunu açıkça belirten kanallar öncelik alır; diğer doğrulanmış GTA VI kanalları da havuzda kalır. Yalnızca varlığı ve kategori bilgisi Twitch API ile doğrulanan 25–175 saniyelik klipler kuyruğa girer. Resmî MP4 adresi yoksa herkese açık klip sayfası yedek indirmeyle denenir. Otomatik keşif ve yayın günde bir kez, Türkiye saatiyle 07:00'de çalışır. Panelden manuel keşif en fazla 12 saatte bir başlatılabilir.</p></section>
 
