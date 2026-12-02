@@ -824,7 +824,15 @@ async function discover(db,env){
    const followers=await getCreatorFollowerCount(db,env,followerAuth,profile.id,profile.display_name||profile.login);
    if(!isSmallCreatorProfile(profile,followers))continue;
    const page=await twitchGetPage("https://api.twitch.tv/helix/clips?broadcaster_id="+encodeURIComponent(profile.id)+"&first=100"+fallbackWindow,env,token);
-   for(const clip of page.items){channel_fallback_clips++;await saveClip(clip,profile,false,followers);}
+   let acceptedForCreator=0;
+   for(const clip of page.items){
+    if(acceptedForCreator>=MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE)break;
+    channel_fallback_clips++;
+    const before=saved+refreshed_existing;
+    await saveClip(clip,profile,false,followers);
+    if(saved+refreshed_existing>before)acceptedForCreator++;
+    if(saved+refreshed_existing>=10)break;
+   }
    if(saved+refreshed_existing>=10)break;
   }
  }
