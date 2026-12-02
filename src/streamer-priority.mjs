@@ -49,7 +49,19 @@ export const EXCLUDED_HIGH_PROFILE_GTA6_LOGINS = Object.freeze([
   "ishowspeed",
   "caseoh_",
   "jynxzi",
-  "ohnepixel"
+  "ohnepixel",
+  "extraemily",
+  "loserfruit",
+  "lacy",
+  "stableronaldo",
+  "jasontheween",
+  "marlon",
+  "nickeh30",
+  "dansgaming",
+  "zackrawrr",
+  "avoidingthepuddle",
+  "swagg",
+  "2xrakai"
 ]);
 const EXCLUDED_HIGH_PROFILE_SET = new Set(
   EXCLUDED_HIGH_PROFILE_GTA6_LOGINS.map((login) => login.toLowerCase())
