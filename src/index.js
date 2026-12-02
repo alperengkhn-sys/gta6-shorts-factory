@@ -659,7 +659,8 @@ async function discover(db,env){
    if(!cursor)break;
   }
   category_clips_scanned=categoryClips.length;
-  const broadcasterIds=[...new Set(categoryClips.map(clip=>String(clip.broadcaster_id||"")).filter(Boolean))].slice(0,500);
+  const lowReachClips=categoryClips.filter(isWithinDiscoveryReachLimit).sort((a,b)=>Number(a.view_count||0)-Number(b.view_count||0));
+  const broadcasterIds=[...new Set(lowReachClips.map(clip=>String(clip.broadcaster_id||"")).filter(Boolean))].slice(0,300);
   const profiles=new Map();
   for(let i=0;i<broadcasterIds.length;i+=100){
    const params=new URLSearchParams();
@@ -674,9 +675,10 @@ async function discover(db,env){
   const priorityBroadcasterIds=new Set();
   // Source-backed women-creator lane. Every candidate is resolved from Twitch
   // by login at runtime; only clips with the exact GTA VI game_id are admitted.
-  female_candidate_channels_checked=SOURCED_GTA6_WOMAN_CHANNELS.length;
+  const priorityWomenLogins=SOURCED_GTA6_WOMAN_CHANNELS.filter(login=>!isExcludedHighProfileGta6Channel(login));
+  female_candidate_channels_checked=priorityWomenLogins.length;
   const candidateParams=new URLSearchParams();
-  for(const login of SOURCED_GTA6_WOMAN_CHANNELS)candidateParams.append("login",login);
+  for(const login of priorityWomenLogins)candidateParams.append("login",login);
   let candidateUsers=[];
   try{
    candidateUsers=await twitchGet("https://api.twitch.tv/helix/users?"+candidateParams.toString(),env,token);
@@ -684,7 +686,7 @@ async function discover(db,env){
    female_candidate_lookup_errors++;
   }
   const candidateByLogin=new Map(candidateUsers.map(user=>[String(user.login||"").toLowerCase(),user]));
-  for(const login of SOURCED_GTA6_WOMAN_CHANNELS){
+  for(const login of priorityWomenLogins){
    const profile=candidateByLogin.get(login);
    if(!profile?.id)continue;
    female_candidate_profiles_verified++;
@@ -770,7 +772,7 @@ async function discover(db,env){
    const views=Number(clip.view_count),current=reachCandidates.get(id);
    if(!current||views<current.views)reachCandidates.set(id,{profile,views});
   }
-  const orderedReachCandidates=[...reachCandidates.entries()].sort((a,b)=>a[1].views-b[1].views).slice(0,16);
+  const orderedReachCandidates=[...reachCandidates.entries()].sort((a,b)=>a[1].views-b[1].views).slice(0,12);
   const smallCreatorFollowersById=new Map(),smallCreatorIds=new Set();
   if(followerAuth){
    for(let i=0;i<orderedReachCandidates.length;i+=8){
@@ -818,7 +820,7 @@ async function discover(db,env){
   }
   const fallbackEnd=new Date(),fallbackStart=new Date(fallbackEnd.getTime()-7*24*60*60*1000);
   const fallbackWindow="&started_at="+encodeURIComponent(fallbackStart.toISOString())+"&ended_at="+encodeURIComponent(fallbackEnd.toISOString());
-  for(const creator of Array.from(channels.values()).slice(0,6)){
+  for(const creator of Array.from(channels.values()).slice(0,4)){
    const users=await twitchGet("https://api.twitch.tv/helix/users?id="+encodeURIComponent(creator.id),env,token),profile=users[0];
    if(!profile||isExcludedHighProfileGta6Channel(profile.login))continue;
    const followers=await getCreatorFollowerCount(db,env,followerAuth,profile.id,profile.display_name||profile.login);
