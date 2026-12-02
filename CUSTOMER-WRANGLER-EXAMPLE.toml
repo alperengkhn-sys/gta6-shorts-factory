@@ -1,0 +1,21 @@
+name = "vi-rush-factory-customer"
+main = "src/index.js"
+compatibility_date = "2026-11-19"
+workers_dev = true
+
+[vars]
+AUTO_PUBLISH_ENABLED = "true"
+LICENSE_SERVER_ENABLED = "false"
+LICENSE_ENFORCEMENT = "true"
+LICENSE_API_URL = "https://gta6-shorts-engine.alperen-gkhn.workers.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "REPLACE_WITH_CUSTOMER_D1_NAME"
+database_id = "REPLACE_WITH_CUSTOMER_D1_ID"
+
+[observability]
+enabled = true
+
+[triggers]
+crons = ["0 4 * * *"]
