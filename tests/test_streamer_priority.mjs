@@ -60,6 +60,7 @@ test("small-creator policy rejects partners and channels above 100k followers", 
   assert.equal(isSmallCreatorProfile({id:"1",login:"small",broadcaster_type:""}, 42000), true);
   assert.equal(isSmallCreatorProfile({id:"2",login:"affiliate",broadcaster_type:"affiliate"}, 100000), true);
   assert.equal(isSmallCreatorProfile({id:"3",login:"partner",broadcaster_type:"partner"}, 1000), false);
+  assert.equal(isSmallCreatorProfile({id:"6",login:"dinah",broadcaster_type:"partner"}, 169641), false);
   assert.equal(isSmallCreatorProfile({id:"4",login:"large",broadcaster_type:"affiliate"}, 100001), false);
   assert.equal(isSmallCreatorProfile({id:"5",login:"unknown",broadcaster_type:""}, null), false);
   assert.equal(isSmallCreatorProfile(null, 10), false);
