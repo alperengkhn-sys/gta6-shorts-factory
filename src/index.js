@@ -608,7 +608,7 @@ async function discover(db,env){
  let small_creator_candidates_checked=0,small_creator_candidates_accepted=0,small_creator_followers_unavailable=0;
  let large_creator_filtered=0,creator_clip_cap_filtered=0,small_creator_live_channels_found=0;
  let seeded_creator_channels_checked=GTA6_DISCOVERY_CHANNEL_LOGINS.length,seeded_creator_profiles_verified=0,seeded_clips_found=0,seeded_creator_lookup_errors=0;
- const profiles=new Map(),searchChannels=new Map(),liveStreams=new Map(),seedClips=[];
+ const profiles=new Map(),searchChannels=new Map(),liveStreams=new Map(),seedClips=[],seedProfileIds=new Set();
  const creators=new Map(),femaleMatched=[];
  let followerAuth=null;
  try{
@@ -622,7 +622,7 @@ async function discover(db,env){
  const searchQueries=["Grand Theft Auto VI","GTA VI"];
  for(const query of searchQueries){
   let cursor=null;
-  for(let pageIndex=0;pageIndex<2;pageIndex++){
+  for(let pageIndex=0;pageIndex<1;pageIndex++){
    const params=new URLSearchParams({query,live_only:"true",first:"100"});
    if(cursor)params.set("after",cursor);
    const page=await twitchGetPage("https://api.twitch.tv/helix/search/channels?"+params.toString(),env,token);
@@ -636,6 +636,19 @@ async function discover(db,env){
    if(!cursor)break;
   }
  }
+ // Resolve explicit reference channels as offline seeds too; they still face the same follower and clip caps.
+ if(GTA6_DISCOVERY_CHANNEL_LOGINS.length){
+  const loginParams=new URLSearchParams();
+  for(const login of GTA6_DISCOVERY_CHANNEL_LOGINS)loginParams.append("login",login);
+  try{
+   const users=await twitchGet("https://api.twitch.tv/helix/users?"+loginParams.toString(),env,token);
+   for(const user of users){
+    if(!user.id)continue;
+    const id=String(user.id);seedProfileIds.add(id);profiles.set(id,user);
+    if(!searchChannels.has(id))searchChannels.set(id,{id,broadcaster_login:user.login,display_name:user.display_name,game_id:"",game_name:"",is_live:false});
+   }
+  }catch(error){seeded_creator_lookup_errors++;}
+ }
  // Keep the supplied Dinah clip as a seed, but it must pass the exact same small-creator tests.
  for(const clipId of GTA6_DISCOVERY_CLIP_IDS){
   try{
@@ -645,6 +658,7 @@ async function discover(db,env){
     seedClips.push(clip);
     seeded_clips_found++;
     const id=String(clip.broadcaster_id||"");
+    if(id)seedProfileIds.add(id);
     if(id&&!searchChannels.has(id))searchChannels.set(id,{
      id,broadcaster_login:"",display_name:clip.broadcaster_name||"",
      game_id:clip.game_id||"",game_name:"Grand Theft Auto VI",is_live:false
@@ -653,7 +667,7 @@ async function discover(db,env){
   }catch(error){seeded_creator_lookup_errors++;}
  }
  // Resolve broadcaster metadata in batches of 100 IDs.
- const candidateIds=[...searchChannels.keys()].slice(0,200);
+ const candidateIds=[...new Set([...seedProfileIds,...searchChannels.keys()])].slice(0,200);
  for(let i=0;i<candidateIds.length;i+=100){
   const params=new URLSearchParams();
   for(const id of candidateIds.slice(i,i+100))params.append("id",id);
@@ -662,6 +676,7 @@ async function discover(db,env){
    for(const user of users)if(user.id)profiles.set(String(user.id),user);
   }catch(error){profile_lookup_errors++;}
  }
+ seeded_creator_profiles_verified=[...seedProfileIds].filter(id=>profiles.has(id)).length;
  // Use active stream viewer counts as a second small-channel signal.
  for(let i=0;i<candidateIds.length;i+=100){
   const params=new URLSearchParams({first:"100"});
@@ -679,11 +694,11 @@ async function discover(db,env){
  for(const [id,profile] of profiles){
   const searchRow=searchChannels.get(id)||{};
   const stream=liveStreams.get(id)||null;
-  const fromSeed=seedClips.some(clip=>String(clip.broadcaster_id||"")===id);
+  const fromSeed=seedProfileIds.has(id)||seedClips.some(clip=>String(clip.broadcaster_id||"")===id);
   const isLive=!!stream&&!!searchRow.is_live;
   if(!isLive&&!fromSeed)continue;
   const viewerCount=stream?Number(stream.viewer_count):0;
-  if(isLive&&!isSmallCreatorLiveChannel({game_id:stream.game_id,viewer_count:viewerCount,is_live:true})){
+  if(isLive&&!isSmallCreatorLiveChannel({game_id:stream.game_id,viewer_count:viewerCount,is_live:true},gameId)){
    large_creator_filtered++;continue;
   }
   if(isExcludedHighProfileGta6Channel(profile.login||searchRow.broadcaster_login)){
@@ -780,7 +795,8 @@ async function discover(db,env){
   const clipsById=new Map();
   for(const clip of page.items)if(clip?.id)clipsById.set(String(clip.id),clip);
   for(const clip of seedByBroadcaster.get(creator.id)||[]){
-   if(clip?.id)clipsById.set(String(clip.id),clip);
+   const created=Date.parse(String(clip?.created_at||""));
+   if(clip?.id&&Number.isFinite(created)&&created>=startedAt.getTime())clipsById.set(String(clip.id),clip);
   }
   const ordered=[...clipsById.values()]
    .filter(clip=>String(clip.game_id||"")===String(gameId))
