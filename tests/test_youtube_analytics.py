@@ -10,6 +10,8 @@ from renderer.youtube_analytics import (
     published_shorts,
     fetch_channel_uploads,
     published_marker_file_count,
+    fetch_video_statistics,
+    build_data_api_fallback_report,
 )
 
 
@@ -68,6 +70,40 @@ class YouTubeAnalyticsTests(unittest.TestCase):
         self.assertEqual(uploads["videoOne"]["title"], "First Short")
         self.assertEqual(request.call_count, 2)
         self.assertIn("pageToken=page-two", request.call_args_list[1].args[0])
+
+    def test_data_api_statistics_fallback_reads_current_video_counters(self):
+        from renderer import youtube_analytics
+
+        payload = {
+            "items": [{
+                "id": "videoOne",
+                "snippet": {"title": "A Short", "publishedAt": "2026-12-01T12:00:00Z"},
+                "statistics": {"viewCount": "1234", "likeCount": "45", "commentCount": "6"},
+            }]
+        }
+        with patch.object(youtube_analytics, "request_json", return_value=payload) as request:
+            result = fetch_video_statistics("access-token", ["videoOne"])
+        self.assertEqual(result["videoOne"]["views"], 1234)
+        self.assertEqual(result["videoOne"]["likes"], 45)
+        self.assertEqual(result["videoOne"]["comments"], 6)
+        self.assertIn("part=snippet%2Cstatistics", request.call_args.args[0])
+
+    def test_fallback_report_does_not_treat_missing_statistics_as_zero(self):
+        report = build_data_api_fallback_report(
+            channel={"id": "channelOne", "title": "VI RUSH"},
+            channel_uploads={"videoOne": {"title": "Short One", "published_at": ""}},
+            matched_shorts={"videoOne": "Short One", "videoTwo": "Short Two"},
+            statistics={
+                "videoOne": {"title": "Short One", "views": 1234, "likes": 45, "comments": 6}
+            },
+            marker_file_count=2,
+            marker_ids_missing_from_channel=["videoThree"],
+            analytics_error=RuntimeError("SERVICE_DISABLED"),
+        )
+        self.assertIn("Current total views across available videos:** 1,234", report)
+        self.assertIn("Not available", report)
+        self.assertIn("SERVICE_DISABLED", report)
+        self.assertIn("Retention, engaged views, watch time", report)
 
     def test_marker_file_count_is_not_the_same_as_unique_video_ids(self):
         with tempfile.TemporaryDirectory() as directory:
