@@ -816,7 +816,6 @@ def main():
         if assets:
             render_cmd+=overlay_inputs[:-2]
             video_map=overlay_inputs[-1]
-            vf += ";"
         else:
             video_map="[vout]"
             vf=f"[0:v]{vf}[vout]"
@@ -824,6 +823,7 @@ def main():
         if voiceover_path:
             voice_input_index = 1 + len(assets)
             render_cmd += ["-i", str(voiceover_path)]
+            vf += ";"
             vf += (
                 f"[0:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[sourceaudio];"
                 f"[{voice_input_index}:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
