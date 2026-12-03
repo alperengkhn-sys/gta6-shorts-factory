@@ -14,12 +14,17 @@ concurrency:
 jobs:
   analytics:
     runs-on: ubuntu-22.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install public channel inventory reader
+        run: python -m pip install --upgrade yt-dlp
+      - name: Count actual public videos on the VI RUSH channel
+        continue-on-error: true
+        run: python renderer/youtube_public_inventory.py
       - name: Fetch Shorts views, retention, engagement and subscriber results
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -30,7 +35,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: vi-rush-youtube-analytics-report
-          path: vi-rush-youtube-analytics.md
+          name: vi-rush-channel-and-analytics-reports
+          path: |
+            vi-rush-youtube-analytics.md
+            vi-rush-public-channel-inventory.md
           if-no-files-found: warn
           retention-days: 30
