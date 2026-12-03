@@ -59,6 +59,22 @@ test("uses a source title with GTA 6 only once and preserves creator spelling", 
   assert.ok(metadata.tags.includes("GTA 6 relationships"));
 });
 
+test("preserves GTA, VI and creator capitalization in generated titles", () => {
+  const gta = buildYouTubeMetadata({
+    originalTitle: "kai plays gta 6 first",
+    creatorName: "KaiCenat",
+  });
+  assert.equal(gta.qualityPass, true);
+  assert.equal(gta.title, "Kai Plays GTA 6 First");
+
+  const radio = buildYouTubeMetadata({
+    originalTitle: "xqc listening to gta vi radio",
+    creatorName: "xQc",
+  });
+  assert.equal(radio.qualityPass, true);
+  assert.equal(radio.title, "xQc Listening to GTA VI Radio");
+});
+
 test("respects YouTube title, tag, and description limits", () => {
   const metadata = buildYouTubeMetadata({
     originalTitle: "An unexpectedly complicated police chase through several districts in GTA 6",
