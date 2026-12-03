@@ -644,7 +644,7 @@ def auto_trim_silence(media, workdir, minimum_remaining=25.0):
     parts=[]
     for i,(a,b) in enumerate(keep):
         part=workdir/f"trim-{i:02d}.mp4"
-        run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y","-ss",str(a),"-i",str(media),"-t",str(b-a),"-map","0:v:0","-map","0:a:0","-c:v","libx264","-preset",encoder_preset,"-crf","19","-profile:v","high","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k",str(part)])
+        run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y","-ss",str(a),"-i",str(media),"-t",str(b-a),"-map","0:v:0","-map","0:a:0","-c:v","libx264","-preset","medium","-crf","19","-profile:v","high","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k",str(part)])
         parts.append(part)
     listing=workdir/"concat.txt"
     listing.write_text("".join("file '"+p.as_posix()+"'\n" for p in parts),encoding="utf-8")
