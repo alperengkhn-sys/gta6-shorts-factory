@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch channel-owned Shorts analytics using an explicitly authorized YouTube OAuth token."""
+"""Fetch channel-owned Shorts analytics and publish a readable GitHub Actions report."""
 from __future__ import annotations
 
 import datetime as dt
@@ -11,28 +11,37 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-
 TOKEN_URL = "https://oauth2.googleapis.com/token"
+TOKEN_INFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 REPORT_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
+CHANNEL_URL = "https://www.googleapis.com/youtube/v3/channels"
 REQUIRED_SCOPES = {
+    "https://www.googleapis.com/auth/youtube.readonly",
     "https://www.googleapis.com/auth/yt-analytics.readonly",
 }
 METRICS = (
     "engagedViews,views,estimatedMinutesWatched,averageViewDuration,"
     "averageViewPercentage,likes,comments,shares,subscribersGained,subscribersLost"
 )
+VIDEO_HEADERS = [
+    "Short title", "Video ID", "Views", "Engaged views", "Likes", "Comments",
+    "Shares", "Subs +", "Subs -", "Watch minutes", "Average seconds",
+    "Average viewed", "Report status",
+]
 
 
 def request_json(url: str, *, data: bytes | None = None, headers: dict | None = None) -> dict:
-    req = urllib.request.Request(url, data=data, headers=headers or {}, method="POST" if data else "GET")
+    req = urllib.request.Request(
+        url, data=data, headers=headers or {}, method="POST" if data else "GET"
+    )
     try:
         with urllib.request.urlopen(req, timeout=45) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", "replace")[:1200]
-        raise RuntimeError(f"YouTube API HTTP {exc.code}: {detail}") from None
+        raise RuntimeError(f"YouTube/Google API HTTP {exc.code}: {detail}") from None
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        raise RuntimeError("YouTube Analytics request failed: " + str(exc)[:500]) from None
+        raise RuntimeError("YouTube/Google API request failed: " + str(exc)[:500]) from None
 
 
 def refresh_access_token() -> tuple[str, set[str]]:
@@ -41,22 +50,61 @@ def refresh_access_token() -> tuple[str, set[str]]:
     missing = [name for name, value in values.items() if not value]
     if missing:
         raise RuntimeError("Missing GitHub Actions secret(s): " + ", ".join(missing))
+
     body = urllib.parse.urlencode({
         "client_id": values["YOUTUBE_CLIENT_ID"],
         "client_secret": values["YOUTUBE_CLIENT_SECRET"],
         "refresh_token": values["YOUTUBE_REFRESH_TOKEN"],
         "grant_type": "refresh_token",
     }).encode("utf-8")
-    payload = request_json(TOKEN_URL, data=body, headers={"Content-Type": "application/x-www-form-urlencoded"})
+    payload = request_json(
+        TOKEN_URL, data=body,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
     token = str(payload.get("access_token") or "")
     if not token:
         raise RuntimeError("Google OAuth returned no access token.")
-    return token, set(str(payload.get("scope", "")).split())
+
+    scopes = set(str(payload.get("scope") or "").split())
+    if not scopes:
+        info_url = TOKEN_INFO_URL + "?" + urllib.parse.urlencode({"access_token": token})
+        info = request_json(info_url)
+        scopes = set(str(info.get("scope") or "").split())
+    if not scopes:
+        raise RuntimeError(
+            "Google returned an access token but its granted scopes could not be verified."
+        )
+    return token, scopes
 
 
 def query_report(access_token: str, params: dict[str, str]) -> dict:
     query = urllib.parse.urlencode(params)
-    return request_json(REPORT_URL + "?" + query, headers={"Authorization": "Bearer " + access_token})
+    return request_json(
+        REPORT_URL + "?" + query,
+        headers={"Authorization": "Bearer " + access_token},
+    )
+
+
+def fetch_authorized_channel(access_token: str) -> dict | None:
+    """Best-effort identity check so an OAuth token for a different channel is visible."""
+    query = urllib.parse.urlencode({"part": "id,snippet", "mine": "true", "maxResults": "5"})
+    try:
+        payload = request_json(
+            CHANNEL_URL + "?" + query,
+            headers={"Authorization": "Bearer " + access_token},
+        )
+    except RuntimeError:
+        return None
+    items = payload.get("items") or []
+    if not items:
+        return None
+    item = items[0]
+    snippet = item.get("snippet") or {}
+    return {
+        "id": str(item.get("id") or ""),
+        "title": str(snippet.get("title") or ""),
+        "custom_url": str(snippet.get("customUrl") or ""),
+    }
 
 
 def as_number(value) -> float:
@@ -75,7 +123,7 @@ def fmt(value, digits=1) -> str:
 
 def markdown_table(headers: list[str], rows: list[list[str]]) -> str:
     if not rows:
-        return "_No rows returned for this date range._"
+        return "_No rows were returned by YouTube for this query._"
     esc = lambda value: str(value).replace("|", "\\|").replace("\n", " ")
     top = "| " + " | ".join(esc(x) for x in headers) + " |"
     sep = "| " + " | ".join("---" for _ in headers) + " |"
@@ -84,9 +132,11 @@ def markdown_table(headers: list[str], rows: list[list[str]]) -> str:
 
 
 def published_shorts(marker_dir: Path | None = None) -> dict[str, str]:
-    """Return published Shorts IDs/titles from the factory's upload markers."""
+    """Return YouTube video IDs/titles found in the factory's published markers."""
     root = marker_dir or Path(".github/published-clips")
     found: dict[str, str] = {}
+    if not root.exists():
+        return found
     for path in sorted(root.glob("*.json")):
         try:
             item = json.loads(path.read_text(encoding="utf-8"))
@@ -109,61 +159,56 @@ def published_shorts(marker_dir: Path | None = None) -> dict[str, str]:
 
 
 def build_video_report_params(common: dict[str, str], video_ids: list[str]) -> dict[str, str] | None:
-    """Google permits video dimension if the query filters on multiple video IDs."""
-    ids = [value for value in video_ids if value]
+    """Build a per-video report; multi-ID filters may be added as the video dimension."""
+    ids = list(dict.fromkeys(value for value in video_ids if value))
     if not ids:
         return None
-    return {
+    params = {
         **common,
-        "dimensions": "video",
         "filters": "video==" + ",".join(ids[:500]),
         "maxResults": "200",
     }
+    if len(ids) > 1:
+        params["dimensions"] = "video"
+    return params
 
 
 def append_summary(markdown: str) -> None:
-    path = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
-    if path:
-        with open(path, "a", encoding="utf-8") as stream:
+    report_path = Path(os.environ.get(
+        "VI_RUSH_ANALYTICS_REPORT", "vi-rush-youtube-analytics.md"
+    ))
+    report_path.write_text(markdown.rstrip() + "\n", encoding="utf-8")
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as stream:
             stream.write(markdown.rstrip() + "\n")
     print(markdown)
 
 
-def main() -> int:
-    token, scopes = refresh_access_token()
-    missing = REQUIRED_SCOPES - scopes
-    if missing:
-        append_summary(
-            "# VI RUSH — YouTube Analytics\n\n"
-            "**REAUTHORIZATION REQUIRED**\n\n"
-            "The current refresh token can publish videos but cannot read private channel analytics. "
-            "Reauthorize the YouTube account with the read-only scope below, then replace the "
-            "`YOUTUBE_REFRESH_TOKEN` GitHub Actions secret.\n\n"
-            + "\n".join("- `" + scope + "`" for scope in sorted(missing))
-            + "\n\nNo analytics values were available to this run."
-        )
-        return 1
+def make_video_rows(shorts: dict[str, str], report: dict) -> tuple[list[list[str]], int]:
+    headers = [item.get("name", "") for item in report.get("columnHeaders", [])]
+    indexed: dict[str, dict] = {}
+    for values in report.get("rows", []) or []:
+        row = dict(zip(headers, values))
+        video_id = str(row.get("video") or "")
+        if not video_id and len(shorts) == 1:
+            video_id = next(iter(shorts))
+        if video_id:
+            indexed[video_id] = row
 
-    today = dt.datetime.now(dt.timezone.utc).date()
-    end_date = today - dt.timedelta(days=1)
-    start_date = end_date - dt.timedelta(days=27)
-    common = {
-        "ids": "channel==MINE",
-        "startDate": start_date.isoformat(),
-        "endDate": end_date.isoformat(),
-        "metrics": METRICS,
-    }
-
-    shorts = published_shorts()
-    top_params = build_video_report_params(common, list(shorts))
-    top = query_report(token, top_params) if top_params else {"columnHeaders": [], "rows": []}
-    top_headers = [item.get("name", "") for item in top.get("columnHeaders", [])]
-    top_rows = []
-    for values in top.get("rows", []):
-        row = dict(zip(top_headers, values))
-        video_id = str(row.get("video", ""))
-        top_rows.append([
-            shorts.get(video_id, video_id),
+    output = []
+    missing_rows = 0
+    for video_id, title in shorts.items():
+        row = indexed.get(video_id)
+        if row is None:
+            missing_rows += 1
+            output.append([
+                title, video_id, "—", "—", "—", "—", "—", "—", "—", "—",
+                "—", "—", "No data row returned",
+            ])
+            continue
+        output.append([
+            title,
             video_id,
             fmt(row.get("views")),
             fmt(row.get("engagedViews")),
@@ -175,50 +220,160 @@ def main() -> int:
             fmt(row.get("estimatedMinutesWatched")),
             fmt(row.get("averageViewDuration"), 2),
             fmt(row.get("averageViewPercentage"), 1) + "%",
+            "Data returned",
         ])
-    top_rows.sort(key=lambda row: as_number(row[2].replace(",", "")), reverse=True)
-
-    daily = query_report(token, {
-        **common,
-        "dimensions": "day,creatorContentType",
-        "sort": "day",
-        "maxResults": "200",
-    })
-    daily_headers = [item.get("name", "") for item in daily.get("columnHeaders", [])]
-    daily_rows = []
-    for values in daily.get("rows", []):
-        row = dict(zip(daily_headers, values))
-        if str(row.get("creatorContentType", "")).upper() != "SHORTS":
-            continue
-        daily_rows.append([
-            str(row.get("day", "")),
-            fmt(row.get("views")),
-            fmt(row.get("likes")),
-            fmt(row.get("comments")),
-            fmt(row.get("shares")),
-            fmt(row.get("subscribersGained")),
-            fmt(row.get("subscribersLost")),
-            fmt(row.get("estimatedMinutesWatched")),
-        ])
-
-    append_summary(
-        "# VI RUSH — YouTube Shorts Analytics\n\n"
-        f"**Period:** {start_date.isoformat()} to {end_date.isoformat()} (UTC; latest complete day only)\n\n"
-        "## Best-performing Shorts\n\n"
-        + markdown_table(
-            ["Short title", "Video ID", "Views", "Engaged", "Likes", "Comments", "Shares", "Subs +", "Subs −", "Watch min", "Avg sec", "Avg viewed"],
-            top_rows,
-        )
-        + "\n\n## Daily Shorts activity\n\n"
-        + markdown_table(["Date", "Views", "Likes", "Comments", "Shares", "Subs +", "Subs −", "Watch min"], daily_rows)
-        + "\n\n**Interpretation:** zero views means no measured views in this report window; it does not by itself identify the reason for low distribution. YouTube Studio separately shows Shorts Feed appearances and viewed-versus-swiped-away metrics; these feed metrics are not returned by this Analytics API report."
+    output.sort(
+        key=lambda item: as_number(item[2].replace(",", "")) if item[2] != "—" else -1,
+        reverse=True,
     )
-    return 0
+    return output, missing_rows
+
+
+def build_error_report(error: Exception, *, start_date=None, end_date=None) -> str:
+    period = ""
+    if start_date and end_date:
+        period = f"\n\n**Requested period:** {start_date} to {end_date} (UTC)"
+    return (
+        "# VI RUSH — YouTube Analytics: ERROR\n\n"
+        "**The report did not complete. This is not a zero-views result.**"
+        + period
+        + "\n\n## Exact error\n\n"
+        + "    " + str(error)[:3000].replace("\n", "\n    ") + "\n\n"
+        "## Check\n\n"
+        "- Verify that the refreshed token includes both required read scopes.\n"
+        "- Verify that YouTube Analytics API is enabled in the same Google Cloud project.\n"
+        "- Confirm the OAuth account owns the VI RUSH channel.\n"
+    )
+
+
+def main() -> int:
+    today = dt.datetime.now(dt.timezone.utc).date()
+    end_date = today - dt.timedelta(days=1)
+    start_date = end_date - dt.timedelta(days=27)
+
+    try:
+        token, scopes = refresh_access_token()
+    except Exception as exc:
+        append_summary(build_error_report(exc, start_date=start_date, end_date=end_date))
+        return 1
+
+    missing = REQUIRED_SCOPES - scopes
+    if missing:
+        missing_text = "\n".join("- " + scope for scope in sorted(missing))
+        append_summary(
+            "# VI RUSH — YouTube Analytics: AUTHORIZATION REQUIRED\n\n"
+            "**No view counts were queried. This is not a zero-views result.**\n\n"
+            "The refreshed access token is missing these required read scopes:\n\n"
+            + missing_text
+            + "\n\nThe new OAuth grant must preserve the upload scope and include both read scopes. "
+              "The token checker verified the granted scopes without exposing the token."
+        )
+        return 1
+
+    channel = fetch_authorized_channel(token)
+    shorts = published_shorts()
+    common = {
+        "ids": "channel==MINE",
+        "startDate": start_date.isoformat(),
+        "endDate": end_date.isoformat(),
+        "metrics": METRICS,
+    }
+
+    try:
+        video_params = build_video_report_params(common, list(shorts))
+        video_report = query_report(token, video_params) if video_params else {
+            "columnHeaders": [], "rows": []
+        }
+    except Exception as exc:
+        append_summary(build_error_report(exc, start_date=start_date, end_date=end_date))
+        return 1
+
+    video_rows, no_data_rows = make_video_rows(shorts, video_report)
+    top_report_count = len(video_report.get("rows", []) or [])
+
+    daily_error = ""
+    daily_rows: list[list[str]] = []
+    try:
+        daily_report = query_report(token, {
+            **common,
+            "dimensions": "day,creatorContentType",
+            "sort": "day",
+            "maxResults": "200",
+        })
+        daily_headers = [item.get("name", "") for item in daily_report.get("columnHeaders", [])]
+        for values in daily_report.get("rows", []) or []:
+            row = dict(zip(daily_headers, values))
+            if str(row.get("creatorContentType", "")).upper() != "SHORTS":
+                continue
+            daily_rows.append([
+                str(row.get("day", "")),
+                fmt(row.get("views")),
+                fmt(row.get("engagedViews")),
+                fmt(row.get("likes")),
+                fmt(row.get("comments")),
+                fmt(row.get("shares")),
+                fmt(row.get("subscribersGained")),
+                fmt(row.get("subscribersLost")),
+                fmt(row.get("estimatedMinutesWatched")),
+            ])
+    except Exception as exc:
+        daily_error = str(exc)[:1800]
+
+    channel_text = "Could not read the authorized channel name through YouTube Data API."
+    if channel:
+        channel_text = (
+            f"**Authorized channel:** {channel['title']} "
+            f"({channel['custom_url'] or channel['id']}) — ID: {channel['id']}"
+        )
+
+    status_note = (
+        f"Published markers checked: **{len(shorts)}**. "
+        f"Per-video rows returned by YouTube: **{top_report_count}**. "
+        f"Markers with no per-video row: **{no_data_rows}**."
+    )
+    if not shorts:
+        status_note += (
+            " No published video marker files were found in this repository checkout, "
+            "so the per-video list is empty."
+        )
+    if no_data_rows:
+        status_note += (
+            " A missing report row is shown as an em dash, not as zero views. "
+            "It can mean no reportable activity, a video outside this authorized channel, "
+            "or a video not yet present in the report data."
+        )
+
+    report = (
+        "# VI RUSH — YouTube Shorts Analytics\n\n"
+        f"**Period:** {start_date.isoformat()} to {end_date.isoformat()} "
+        "(UTC; latest complete day only)\n\n"
+        + channel_text + "\n\n"
+        + status_note + "\n\n"
+        "## Published Shorts performance\n\n"
+        + markdown_table(VIDEO_HEADERS, video_rows)
+        + "\n\n## Daily Shorts activity\n\n"
+        + markdown_table(
+            ["Date", "Views", "Engaged views", "Likes", "Comments", "Shares",
+             "Subs +", "Subs -", "Watch minutes"],
+            daily_rows,
+        )
+        + "\n\n"
+        + (
+            "**Daily report error:**\n\n    " + daily_error.replace("\n", "\n    ") + "\n\n"
+            if daily_error else ""
+        )
+        + "**Important:** A zero in a returned row is a measured zero for that metric. "
+          "A missing row is not treated as zero. This Analytics API report does not expose "
+          "Shorts Feed impressions or viewed-versus-swiped-away; those are shown separately "
+          "in YouTube Studio."
+    )
+    append_summary(report)
+    return 1 if daily_error else 0
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception as exc:
-        print("YOUTUBE_ANALYTICS_FAILED: " + str(exc), file=sys.stderr)
+        append_summary(build_error_report(exc))
         sys.exit(1)
