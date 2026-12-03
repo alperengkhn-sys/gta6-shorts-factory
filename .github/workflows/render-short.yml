@@ -279,6 +279,9 @@ jobs:
               pass
           vision = analysis.get("vision_review", {})
           mature = analysis.get("mature_content_editing", {})
+          voiceover_added = bool(analysis.get("ai_voiceover_added", False))
+          captions_added = bool(analysis.get("generated_subtitles_added", False))
+          audio_editing = analysis.get("audio_editing", "Original source audio preserved; no background music added.")
           content_review = [
               "CONTENT REVIEW:",
               f"Visual category: {vision.get('category', 'unknown')}",
@@ -286,6 +289,10 @@ jobs:
               f"Age restriction recommended: {vision.get('age_restriction_recommended', False)}",
               f"Age restriction status: {vision.get('age_restriction_status', 'not_assessed')}",
               f"Mature-scene notice applied: {mature.get('applied', False)}",
+              f"AI narration added: {voiceover_added}",
+              f"Generated captions added: {captions_added}",
+              f"Audio treatment: {audio_editing}",
+              "Background music: None unless separately supplied and explicitly enabled.",
               "Note: YouTube's Data API does not expose a creator-set age-restriction control; platform review/Studio setting remains authoritative.",
               ""
           ]
@@ -309,8 +316,10 @@ jobs:
               f"ORIGINAL CLIP TITLE: {os.environ.get('ORIGINAL_TITLE','')}", "",
               "SUGGESTED SHORTS TITLE:", section("PROPOSED TITLE"), "",
               "HOOK / OPENING:", section("HOOK / OPENING"), "",
-              "VOICEOVER:", "Disabled — original clip audio only.", "",
-              "CAPTIONS:", "No generated subtitle layer is added by the renderer.", "",
+              "VOICEOVER:", ("Kokoro AI narration added from supplied editorial text." if voiceover_added else "Disabled — original clip audio only."), "",
+              "CAPTIONS:", ("Generated and burned into the video." if captions_added else "No generated subtitle layer is added by the renderer."), "",
+              "AUDIO TREATMENT:", audio_editing, "",
+              "BACKGROUND MUSIC:", "None — original clip audio is preserved.", "",
               "9:16 EDIT PLAN:", section("9:16 EDITING PLAN"), "",
               "YOUTUBE DESCRIPTION:", description, "",
               "YOUTUBE TAGS:", tags, "",
@@ -360,7 +369,7 @@ jobs:
           COVER="GTA6-Short-${RUN_NUMBER}-cover.jpg"
           CAPTIONS="GTA6-Short-${RUN_NUMBER}-captions.srt"
           ZIP="GTA6-Short-${RUN_NUMBER}-PACKAGE.zip"
-          gh release create "$TAG" "$MP4" "$TXT" "$COVER" "$CAPTIONS" "$ZIP" --title "GTA6 Short #${RUN_NUMBER}" --notes "Rendered GTA VI Short delivery: MP4 with AI narration, original soundtrack and burned-in captions; plus editorial TXT, cover JPG, SRT captions and combined ZIP package." || gh release upload "$TAG" "$MP4" "$TXT" "$COVER" "$CAPTIONS" "$ZIP" --clobber
+          gh release create "$TAG" "$MP4" "$TXT" "$COVER" "$CAPTIONS" "$ZIP" --title "GTA6 Short #${RUN_NUMBER}" --notes "Rendered GTA VI Short delivery: 9:16 H.264 MP4 preserving original creator audio by default, with VI RUSH branding and cover; no automatic background music or generic narration. Optional supplied commentary and captions are included only when present. ZIP includes MP4, TXT metadata package, cover, captions file and render analysis." || gh release upload "$TAG" "$MP4" "$TXT" "$COVER" "$CAPTIONS" "$ZIP" --clobber
           BASE="https://github.com/${REPOSITORY}/releases/download/${TAG}"
           echo "mp4_url=${BASE}/${MP4}" >> "$GITHUB_OUTPUT"
           echo "package_url=${BASE}/${ZIP}" >> "$GITHUB_OUTPUT"
