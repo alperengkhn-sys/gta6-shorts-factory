@@ -67,10 +67,16 @@ function getTopic(originalTitle) {
 
 function smartTitleCase(value) {
   const small = new Set(["a", "an", "the", "and", "or", "but", "to", "of", "in", "on", "at", "for", "with", "into", "from"]);
+  const brands = new Map([
+    ["gta", "GTA"], ["vi", "VI"], ["ufo", "UFO"], ["xqc", "xQc"],
+    ["kfc", "KFC"], ["ps5", "PS5"], ["fps", "FPS"], ["npc", "NPC"],
+    ["nsfw", "NSFW"], ["ai", "AI"], ["vr", "VR"],
+  ]);
   return clean(value, 220).split(" ").map((word, index) => {
     if (!word) return word;
-    if (/[A-Z]/.test(word.slice(1)) || word === word.toUpperCase()) return word;
     const lower = word.toLowerCase();
+    if (brands.has(lower)) return brands.get(lower);
+    if (/[A-Z]/.test(word.slice(1)) && word !== word.toUpperCase()) return word;
     if (index > 0 && small.has(lower)) return lower;
     return lower.charAt(0).toUpperCase() + lower.slice(1);
   }).join(" ");
