@@ -18,7 +18,7 @@ const REQUIRED_SCOPES = [
   "https://www.googleapis.com/auth/yt-analytics.readonly",
 ];
 const APPLY = String(process.env.APPLY_CHANGES || "false").toLowerCase() === "true";
-const MAX_UPDATES = Math.max(1, Math.min(100, Number(process.env.MAX_UPDATES || 90)));
+const MAX_UPDATES = Math.max(1, Math.min(100, Number(process.env.MAX_UPDATES || 100)));
 
 async function requestJson(url, options = {}) {
   const response = await fetch(url, options);
