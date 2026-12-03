@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs/promises";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { buildYouTubeMetadata } from "../src/youtube-seo.mjs";
 
@@ -187,20 +187,81 @@ async function fetchChannelVideoIds(token, playlistId) {
 }
 
 function fetchTwitchClipMetadata(url) {
-  const result = spawnSync(
-    "yt-dlp",
-    ["--dump-single-json", "--skip-download", "--no-warnings", "--quiet", url],
-    { encoding: "utf8", timeout: 45000, maxBuffer: 5 * 1024 * 1024 },
-  );
-  if (result.error) throw result.error;
-  if (result.status !== 0) {
-    throw new Error((result.stderr || result.stdout || "Twitch clip metadata could not be read.").slice(0, 700));
-  }
-  const data = JSON.parse(result.stdout);
-  return {
-    title: String(data.title || ""),
-    creator: String(data.uploader || data.channel || data.creator || ""),
-  };
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      "yt-dlp",
+      ["--dump-single-json", "--skip-download", "--no-warnings", "--quiet", "--socket-timeout", "8", "--retries", "0", "--extractor-retries", "0", url],
+      { stdio: ["ignore", "pipe", "pipe"] },
+    );
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve(value);
+    };
+    const timer = setTimeout(() => {
+      child.kill("SIGTERM");
+      finish(new Error("Twitch clip metadata request timed out."));
+    }, 15000);
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+      if (stdout.length > 5 * 1024 * 1024) {
+        child.kill("SIGTERM");
+        finish(new Error("Twitch metadata response exceeded the size limit."));
+      }
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+      if (stderr.length > 4000) stderr = stderr.slice(-4000);
+    });
+    child.on("error", (error) => finish(error));
+    child.on("close", (status) => {
+      if (status !== 0) {
+        finish(new Error((stderr || stdout || "Twitch clip metadata could not be read.").slice(0, 700)));
+        return;
+      }
+      try {
+        const data = JSON.parse(stdout);
+        finish(null, {
+          title: String(data.title || ""),
+          creator: String(data.uploader || data.channel || data.creator || ""),
+        });
+      } catch (error) {
+        finish(new Error("Twitch metadata response could not be parsed: " + String(error.message || error)));
+      }
+    });
+  });
+}
+
+async function prefetchTwitchMetadata(markers, concurrency = 6) {
+  const results = new Map();
+  let nextIndex = 0;
+  let completed = 0;
+  const workers = Array.from({ length: Math.min(concurrency, markers.length) }, async () => {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= markers.length) return;
+      const marker = markers[index];
+      try {
+        const metadata = await fetchTwitchClipMetadata(marker.sourceUrl);
+        results.set(marker.videoId, { ok: true, metadata });
+      } catch (error) {
+        results.set(marker.videoId, { ok: false, error: String(error.message || error).slice(0, 500) });
+      }
+      completed += 1;
+      if (completed % 10 === 0 || completed === markers.length) {
+        console.log("TWITCH_METADATA_PROGRESS: " + completed + "/" + markers.length);
+      }
+    }
+  });
+  await Promise.all(workers);
+  return results;
 }
 
 function markdownCell(value) {
@@ -257,6 +318,7 @@ async function main() {
   let plannedUpdates = 0;
 
   console.log("Unique factory markers: " + markerSet.markers.length + "; channel IDs: " + channelIds.size + ".");
+  const sourceMetadataByVideo = await prefetchTwitchMetadata(markerSet.markers, 6);
 
   for (const marker of markerSet.markers) {
     const base = {
@@ -273,7 +335,12 @@ async function main() {
         continue;
       }
 
-      const source = fetchTwitchClipMetadata(marker.sourceUrl);
+      const sourceResult = sourceMetadataByVideo.get(marker.videoId);
+      if (!sourceResult?.ok) {
+        results.push({ ...base, status: "skipped_source_unavailable", reason: sourceResult?.error || "Twitch source metadata was unavailable." });
+        continue;
+      }
+      const source = sourceResult.metadata;
       base.sourceTitle = source.title;
       if (!source.title) {
         results.push({ ...base, status: "skipped_no_source_title", reason: "Twitch did not return the original clip title." });
