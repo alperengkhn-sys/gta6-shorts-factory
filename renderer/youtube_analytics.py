@@ -461,7 +461,7 @@ def main() -> int:
             "**Daily report error:**\n\n    " + daily_error.replace("\n", "\n    ") + "\n\n"
             if daily_error else ""
         )
-        + "\\n\\n## Channel uploads without a factory marker\\n\\n"
+        + "\n\n## Channel uploads without a factory marker\n\n"
         + markdown_table(
             ["Channel upload title", "Video ID", "Published at"],
             [
@@ -473,7 +473,7 @@ def main() -> int:
                 )
             ],
         )
-        + "\\n\\n**Important:** The uploads-playlist count is read directly from the authorized YouTube channel; it is not inferred from GitHub files. Per-video metrics are lifetime totals through the latest complete UTC day; daily activity covers the latest 28 days. A zero in a returned row is a measured zero for that metric. "
+        + "\n\n**Important:** The uploads-playlist count is read directly from the authorized YouTube channel; it is not inferred from GitHub files. Per-video metrics are lifetime totals through the latest complete UTC day; daily activity covers the latest 28 days. A zero in a returned row is a measured zero for that metric. "
           "A missing row is not treated as zero. This Analytics API report does not expose "
           "Shorts Feed impressions or viewed-versus-swiped-away; those are shown separately "
           "in YouTube Studio."
