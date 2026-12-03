@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'renderer/youtube_analytics.py'
+      - 'renderer/youtube_public_inventory.py'
       - '.github/workflows/youtube-analytics.yml'
   workflow_dispatch:
 permissions:
