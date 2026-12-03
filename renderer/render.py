@@ -644,7 +644,7 @@ def auto_trim_silence(media, workdir, minimum_remaining=25.0):
     parts=[]
     for i,(a,b) in enumerate(keep):
         part=workdir/f"trim-{i:02d}.mp4"
-        run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y","-ss",str(a),"-i",str(media),"-t",str(b-a),"-map","0:v:0","-map","0:a:0","-c:v","libx264","-preset","medium","-crf","19","-profile:v","high","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k",str(part)])
+        run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y","-ss",str(a),"-i",str(media),"-t",str(b-a),"-map","0:v:0","-map","0:a:0","-c:v","libx264","-preset",encoder_preset,"-crf","19","-profile:v","high","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k",str(part)])
         parts.append(part)
     listing=workdir/"concat.txt"
     listing.write_text("".join("file '"+p.as_posix()+"'\n" for p in parts),encoding="utf-8")
@@ -809,6 +809,8 @@ def main():
             "age_restriction_status":analysis["vision_review"].get("age_restriction_status","not_recommended")
         }
         main_content=out.parent/"main-content.mp4"
+        # Keep CI's full 80-second end-to-end test fast; production retains the higher-quality medium preset.
+        encoder_preset = "ultrafast" if os.environ.get("RENDER_TEST_MODE") == "1" else "medium"
         render_cmd=["ffmpeg","-nostdin","-hide_banner","-loglevel","info","-stats_period","1",
              "-filter_threads","1","-threads","2","-y","-i",str(media_for_render)]
         if assets:
