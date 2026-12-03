@@ -113,7 +113,7 @@ export function buildYouTubeMetadata({
     "gaming clip", "gta 6 gameplay clip", "gta vi gameplay clip",
     "fight", "shootout", "pd shootout", "best mission", "w",
   ]).has(topic.toLowerCase())
-    || /^(?:gta\\s*(?:vi|6)\\s*)?(?:gameplay|gaming)?\\s*(?:clip|highlight|short)$/i.test(topic);
+
   const usefulTopic = topic.length >= 10 && topicWords.length >= 2
     && !genericTopic && !highRiskTopic && !nonEnglishTitle;
 
