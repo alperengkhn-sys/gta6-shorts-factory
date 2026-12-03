@@ -1,7 +1,6 @@
 name: VI RUSH YouTube Analytics
 on:
-  # Daily analytics is disabled until the channel OAuth token is re-authorized for yt-analytics.readonly.
-  # Run manually after YOUTUBE_REFRESH_TOKEN is replaced with the expanded OAuth grant.
+  # Run manually to verify the updated YouTube Analytics authorization.
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +18,15 @@ jobs:
           python-version: "3.12"
       - name: Fetch Shorts views, retention, engagement and subscriber results
         env:
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_CLIENT_ID: \${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: \${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: \${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: python renderer/youtube_analytics.py
+      - name: Save analytics report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vi-rush-youtube-analytics-report
+          path: vi-rush-youtube-analytics.md
+          if-no-files-found: warn
+          retention-days: 30
