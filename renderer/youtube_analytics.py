@@ -144,6 +144,113 @@ def fetch_channel_uploads(access_token: str, playlist_id: str) -> dict[str, dict
     return found
 
 
+def fetch_video_statistics(access_token: str, video_ids: list[str]) -> dict[str, dict]:
+    """Read current YouTube Data API counters for owned videos, in batches of 50."""
+    found: dict[str, dict] = {}
+    ids = list(dict.fromkeys(value for value in video_ids if value))
+    for offset in range(0, len(ids), 50):
+        batch = ids[offset:offset + 50]
+        params = urllib.parse.urlencode({
+            "part": "snippet,statistics",
+            "id": ",".join(batch),
+            "maxResults": "50",
+        })
+        payload = request_json(
+            "https://www.googleapis.com/youtube/v3/videos?" + params,
+            headers={"Authorization": "Bearer " + access_token},
+        )
+        for item in payload.get("items", []) or []:
+            video_id = str(item.get("id") or "")
+            snippet = item.get("snippet") or {}
+            stats = item.get("statistics") or {}
+            found[video_id] = {
+                "title": str(snippet.get("title") or video_id),
+                "published_at": str(snippet.get("publishedAt") or ""),
+                "views": int(stats["viewCount"]) if stats.get("viewCount") is not None else None,
+                "likes": int(stats["likeCount"]) if stats.get("likeCount") is not None else None,
+                "comments": int(stats["commentCount"]) if stats.get("commentCount") is not None else None,
+            }
+    return found
+
+
+def build_data_api_fallback_report(
+    channel: dict,
+    channel_uploads: dict[str, dict[str, str]],
+    matched_shorts: dict[str, str],
+    statistics: dict[str, dict],
+    marker_file_count: int,
+    marker_ids_missing_from_channel: list[str],
+    analytics_error: Exception,
+) -> str:
+    """Report current video counters when the separate Analytics API is disabled."""
+    rows = []
+    available_views = []
+    available_likes = []
+    available_comments = []
+    for video_id, marker_title in matched_shorts.items():
+        item = statistics.get(video_id, {})
+        views = item.get("views")
+        likes = item.get("likes")
+        comments = item.get("comments")
+        if views is not None:
+            available_views.append(views)
+        if likes is not None:
+            available_likes.append(likes)
+        if comments is not None:
+            available_comments.append(comments)
+        rows.append([
+            item.get("title") or channel_uploads.get(video_id, {}).get("title") or marker_title,
+            video_id,
+            item.get("published_at") or channel_uploads.get(video_id, {}).get("published_at") or "—",
+            f"{views:,}" if views is not None else "Not available",
+            f"{likes:,}" if likes is not None else "Not available",
+            f"{comments:,}" if comments is not None else "Not available",
+            "Data API statistics" if views is not None else "Statistics unavailable",
+        ])
+    rows.sort(
+        key=lambda row: int(row[3].replace(",", "")) if row[3] not in {"—", "Not available"} else -1,
+        reverse=True,
+    )
+    error_text = str(analytics_error)[:1800]
+    lines = [
+        "# VI RUSH — YouTube Public Video Statistics",
+        "",
+        f"**Verified channel:** {channel.get('title') or 'VI RUSH'} (@{EXPECTED_CHANNEL_HANDLE} — ID: {channel.get('id') or 'unavailable'})",
+        "**Data source:** YouTube Data API videos.list statistics (current counters, not historical Analytics totals)",
+        f"**Factory marker files:** {marker_file_count}",
+        f"**Owned channel uploads:** {len(channel_uploads)}",
+        f"**Factory Shorts confirmed in this channel:** {len(matched_shorts)}",
+        f"**Videos with available view counters:** {len(available_views)} / {len(matched_shorts)}",
+        f"**Current total views across available videos:** {sum(available_views):,}" if available_views else "**Current total views:** Not available",
+        f"**Videos with available like counters:** {len(available_likes)} / {len(matched_shorts)}",
+        f"**Current total likes across available videos:** {sum(available_likes):,}" if available_likes else "**Current total likes:** Not available",
+        f"**Videos with available comment counters:** {len(available_comments)} / {len(matched_shorts)}",
+        f"**Current total comments across available videos:** {sum(available_comments):,}" if available_comments else "**Current total comments:** Not available",
+        "",
+        "## Why detailed Analytics is missing",
+        "",
+        "The YouTube Analytics API is not enabled for the Google Cloud project used by this OAuth client. The refresh token and youtube.readonly scope worked; this fallback uses the enabled YouTube Data API to read current public counters. Retention, engaged views, watch time, shares, subscriber changes, and daily historical activity require the Analytics API.",
+        "",
+        "Google Cloud API activation: https://console.developers.google.com/apis/api/youtubeanalytics.googleapis.com/overview",
+        "",
+        "Exact Analytics API error:",
+        "",
+        "    " + error_text.replace("\n", "\n    "),
+        "",
+        "## Shorts statistics",
+        "",
+        markdown_table(["Short title", "Video ID", "Published", "Current views", "Likes", "Comments", "Source"], rows),
+        "",
+        "## Markers missing from the authorized channel uploads playlist",
+        "",
+        markdown_table(["Video ID", "Marker title"], [[video_id, published_shorts().get(video_id, video_id)] for video_id in marker_ids_missing_from_channel]),
+        "",
+        "A displayed counter of zero is a measured zero from the Data API. Not available is not interpreted as zero. These counters are current totals; they do not provide a view-by-view history or retention metrics.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
 def published_marker_file_count(marker_dir: Path | None = None) -> int:
     root = marker_dir or Path(".github/published-clips")
     return len(list(root.glob("*.json"))) if root.exists() else 0
@@ -377,9 +484,29 @@ def main() -> int:
         video_report = query_report(token, video_params) if video_params else {
             "columnHeaders": [], "rows": []
         }
-    except Exception as exc:
-        append_summary(build_error_report(exc, start_date=PER_VIDEO_START_DATE, end_date=end_date))
-        return 1
+    except Exception as analytics_exc:
+        # The Data API statistics endpoint is separate and can still supply
+        # current views/likes/comments when YouTube Analytics API is disabled.
+        try:
+            statistics = fetch_video_statistics(token, matched_ids)
+            fallback = build_data_api_fallback_report(
+                channel=channel,
+                channel_uploads=channel_uploads,
+                matched_shorts=matched_shorts,
+                statistics=statistics,
+                marker_file_count=marker_file_count,
+                marker_ids_missing_from_channel=marker_ids_missing_from_channel,
+                analytics_error=analytics_exc,
+            )
+            append_summary(fallback)
+            return 0 if statistics else 1
+        except Exception as data_api_exc:
+            combined = RuntimeError(
+                "YouTube Analytics API error: " + str(analytics_exc)[:1200]
+                + "\nYouTube Data API statistics fallback error: " + str(data_api_exc)[:1200]
+            )
+            append_summary(build_error_report(combined, start_date=PER_VIDEO_START_DATE, end_date=end_date))
+            return 1
 
     video_rows, no_data_rows = make_video_rows(matched_shorts, video_report)
     for video_id in marker_ids_missing_from_channel:
