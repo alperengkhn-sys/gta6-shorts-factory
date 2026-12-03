@@ -1,0 +1,47 @@
+name: VI RUSH Existing Shorts Metadata Backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply_changes:
+        description: Update eligible existing Shorts on @VIRUSHGTA6 (false = preview only)
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vi-rush-existing-metadata-backfill
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Twitch source metadata reader
+        run: python -m pip install --upgrade yt-dlp
+      - name: Validate backfill code
+        run: node --check renderer/youtube_metadata_backfill.mjs
+      - name: Verify channel and backfill existing Shorts metadata
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          APPLY_CHANGES: ${{ inputs.apply_changes }}
+          MAX_UPDATES: "90"
+        run: node renderer/youtube_metadata_backfill.mjs
+      - name: Save metadata backfill report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vi-rush-existing-shorts-metadata-report
+          path: vi-rush-metadata-backfill.md
+          if-no-files-found: warn
+          retention-days: 30
