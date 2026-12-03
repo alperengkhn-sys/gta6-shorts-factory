@@ -30,6 +30,7 @@ on:
       - '.github/workflows/validate.yml'
       - '.github/workflows/youtube-analytics.yml'
       - 'renderer/youtube_analytics.py'
+      - 'tests/test_youtube_analytics.py'
   pull_request:
     branches: [main]
   workflow_dispatch:
