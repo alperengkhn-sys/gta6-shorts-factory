@@ -116,6 +116,7 @@ jobs:
         timeout-minutes: 6
         env:
           RENDER_TEST_MODE: "1"
+          RENDER_TEST_NO_VOICEOVER: "1"
         run: |
           set -euxo pipefail
           mkdir -p branding
