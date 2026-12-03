@@ -81,6 +81,77 @@ test("does not manufacture generic titles when the source title is too vague", (
   }
 });
 
+test("blocks the German, Portuguese and French source titles found in the old channel library", () => {
+  for (const originalTitle of [
+    "Monte Verprügelt Schradin",
+    "Monte Hat Kein Aim",
+    "IN MAXIMALER QUALITÄT",
+    "Que Isso Mandy?",
+    "Que Loucura Foi Essa Aqui",
+    "Leo est deja accro a GTA 6",
+  ]) {
+    const metadata = buildYouTubeMetadata({ originalTitle, creatorName: "ExampleCreator" });
+    assert.equal(metadata.qualityPass, false, originalTitle);
+    assert.match(metadata.qualityReason, /not English/i);
+  }
+});
+
+test("blocks vague English titles that do not describe a recognizable event", () => {
+  for (const originalTitle of [
+    "His Reaction",
+    "Slight Scratch",
+    "Dont Snitch",
+    "They Did It",
+    "Learning Things",
+    "The Internet",
+    "xQc Camera Roll",
+    "Review So Far",
+    "Got Caught",
+    "Marlon Gets Cracked",
+    "Matching Tattoes",
+    "First Robbery Speed",
+    "Bro Omega Sus",
+    "Cooked Them",
+    "Mikkaa Attenborough",
+    "Dinah - Highlight dc59b9 Part 09",
+    "Superblazing_ - Highlight 77a7b4 Part 05",
+  ]) {
+    const metadata = buildYouTubeMetadata({ originalTitle, creatorName: "ExampleCreator" });
+    assert.equal(metadata.qualityPass, false, originalTitle);
+    assert.equal(metadata.title, "");
+  }
+});
+
+test("blocks NSFW and sexualized source-title signals", () => {
+  for (const originalTitle of [
+    "Omg Haha (NSFW) LUL",
+    "Gone Wild #Ripdudescolon LMAO",
+    "Anita Resists Looking at Man Ass in the Eye Tracker Challenge",
+    "Mandy's Sink, Jason Stepbro",
+  ]) {
+    const metadata = buildYouTubeMetadata({ originalTitle, creatorName: "ExampleCreator" });
+    assert.equal(metadata.qualityPass, false, originalTitle);
+  }
+});
+
+test("keeps descriptive English source titles eligible for the backfill", () => {
+  for (const originalTitle of [
+    "I Tried to Help an Old Lady and She Kidnapped Me",
+    "The Dumbest Way to Die in GTA 6",
+    "xQc Commits Grand Theft Auto for the First Time",
+    "Kai Cenat Argues with His New Girlfriend",
+    "xQc Refuses to Leave the Club",
+    "xQc Listening to GTA VI Radio",
+    "The Story Is Getting Crazy: More Missions and Vice City Chaos",
+  ]) {
+    const metadata = buildYouTubeMetadata({ originalTitle, creatorName: "ExampleCreator" });
+    assert.equal(metadata.qualityPass, true, originalTitle);
+    assert.ok(metadata.title.length > 0);
+    assert.ok(metadata.description.length > 0);
+    assert.ok(metadata.tags.length > 0);
+  }
+});
+
 test("keeps a short hook out of title and avoids adding it as filler", () => {
   const metadata = buildYouTubeMetadata({
     originalTitle: "Police chase in GTA 6 takes a sharp turn",
