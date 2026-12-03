@@ -1,3 +1,4 @@
+# Re-run channel analytics after verifying VI RUSH channel OAuth authorization.
 # Refresh VI RUSH channel inventory and analytics using the expanded OAuth grant.
 name: VI RUSH YouTube Analytics
 on:
