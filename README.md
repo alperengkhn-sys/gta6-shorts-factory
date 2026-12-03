@@ -1,6 +1,6 @@
 # GTA6 Shorts Factory — VI RUSH
 
-Automated Twitch GTA VI clip discovery, rights-aware vertical editing, visual duplicate screening and **automatic public YouTube Shorts publishing** for **@VIRUSHGTA6**. The channel owner has authorized unattended public publishing; no per-video manual approval is required.
+Automated Twitch GTA VI clip discovery, rights-aware vertical editing, local neural English narration, original soundtrack, synchronized captions, visual duplicate screening and **automatic public YouTube Shorts publishing** for **@VIRUSHGTA6**. The channel owner has authorized unattended public publishing; no per-video manual approval is required.
 
 ## Current publishing safeguards
 
@@ -10,7 +10,7 @@ Automatic public YouTube publishing is enabled by the channel owner. There is no
 1. Discover Twitch clips and verify the GTA VI category.
 2. Require a per-broadcaster YouTube reuse permission record, a maximum permitted source-footage duration, a separate audio/music-rights record and a game-footage rights basis.
 3. Enforce the permitted source-footage limit when selecting the highlight; only the permitted amount of creator footage can enter the final Short.
-4. Render a 1080×1920 H.264/AAC video using a sharp early gameplay frame for a 0.30-second opening card.
+4. Render a 1080×1920 H.264/AAC video with the Kokoro-82M INT8 neural voice model, sentence-timed burned-in English captions, and an original procedurally synthesized soundtrack. The source creator audio stays in the mix and is ducked only while narration is speaking.
 5. Reject persistent streamer face-cam overlays, heavily blurred footage and strong visual-content matches to earlier published Shorts.
 6. Save visual frame fingerprints with published markers. A serialized render batch prevents a second candidate from racing ahead before the previous upload marker is saved.
 7. Generate a clip-specific English title, description, creator credit, relevant tags and 3–5 topic hashtags. Non-English or non-Latin source titles are rejected rather than copied into VI RUSH metadata.
