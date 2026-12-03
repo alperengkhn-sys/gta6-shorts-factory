@@ -10,6 +10,7 @@ on:
       - 'renderer/permission_attestation.py'
       - 'renderer/backfill_content_fingerprints.py'
       - 'renderer/youtube_upload.py'
+      - 'tests/test_youtube_upload.py'
       - 'renderer/platform_publishers.py'
       - 'tests/test_platform_publishers.py'
       - 'tests/test_renderer.py'
@@ -30,7 +31,7 @@ on:
       - '.github/workflows/validate.yml'
       - '.github/workflows/youtube-analytics.yml'
       - 'renderer/youtube_analytics.py'
-      - 'tests/test_youtube_analytics.py'
+      - 'tests/test_youtube_analytics.py tests/test_youtube_upload.py'
   pull_request:
     branches: [main]
   workflow_dispatch:
