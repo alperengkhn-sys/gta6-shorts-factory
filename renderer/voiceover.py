@@ -128,8 +128,8 @@ def generate_voiceover(
 
     model_path, voices_path = ensure_kokoro_assets(model_dir)
     tts = Kokoro(str(model_path), str(voices_path))
-    if not getattr(tts, "has_timings", False):
-        raise RuntimeError("Installed Kokoro model does not expose speech timings; captions cannot be synchronized.")
+    # Sentence-level cue boundaries are measured from each synthesized audio chunk below.
+    # The selected model therefore does not need phoneme-duration exports.
 
     parts = []
     cues: list[tuple[float, float, str]] = []
