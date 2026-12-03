@@ -272,6 +272,8 @@ async function main() {
         description: metadata.description,
         tags: metadata.tags,
         categoryId: String(video.snippet?.categoryId || "20"),
+        ...(video.snippet?.defaultLanguage ? { defaultLanguage: video.snippet.defaultLanguage } : {}),
+        ...(video.snippet?.defaultAudioLanguage ? { defaultAudioLanguage: video.snippet.defaultAudioLanguage } : {}),
       };
       const existing = video.snippet || {};
       const same =
