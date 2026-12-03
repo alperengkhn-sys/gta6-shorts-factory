@@ -1,3 +1,4 @@
+# Refresh VI RUSH channel inventory and analytics using the expanded OAuth grant.
 name: VI RUSH YouTube Analytics
 on:
   push:
