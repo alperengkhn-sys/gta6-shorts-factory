@@ -39,12 +39,12 @@ class VoiceoverUtilityTests(unittest.TestCase):
             path = Path(directory) / "original-bed.wav"
             report = generate_original_soundtrack(path, 2.0, "unique test seed")
             audio, sample_rate = sf.read(path)
-        self.assertTrue(path.is_file())
-        self.assertEqual(sample_rate, 22050)
-        self.assertEqual(audio.shape[1], 2)
-        self.assertGreater(len(audio), 40000)
-        self.assertGreater(float(abs(audio).max()), 0.001)
-        self.assertIn("no third-party samples", report["license"].lower())
+            self.assertTrue(path.is_file())
+            self.assertEqual(sample_rate, 22050)
+            self.assertEqual(audio.shape[1], 2)
+            self.assertGreater(len(audio), 40000)
+            self.assertGreater(float(abs(audio).max()), 0.001)
+            self.assertIn("no third-party samples", report["license"].lower())
 
 
 if __name__ == "__main__":
