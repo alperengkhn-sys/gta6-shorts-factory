@@ -122,6 +122,7 @@ def build_report(
         f"- Marker IDs not visible in public channel tabs: **{len(marker_not_public)}**",
         f"- Public channel videos without factory markers: **{len(public_without_marker)}**",
         "",
+        ("**Channel layout:** No separate Videos tab is exposed; the public Shorts tab is the channel's visible upload listing. " if not videos else ""),
         "**Important:** The public count comes from the channel's visible Shorts and Videos tabs, deduplicated by YouTube video ID. GitHub marker files are only factory upload records and are not treated as channel videos. An item missing from the public tabs may be private, unlisted, deleted, or otherwise not publicly listed; this report does not infer which.",
         "",
     ]
