@@ -81,7 +81,7 @@ def wrap_caption(text: str, width: int = 38, max_lines: int = 2) -> str:
         if len(lines[-1]) > width - 1:
             lines[-1] = lines[-1][: width - 1].rstrip()
         lines[-1] = lines[-1].rstrip(" ,.;:") + "…"
-    return "\\N".join(lines)
+    return "\n".join(lines)
 
 
 def srt_timestamp(seconds: float) -> str:
