@@ -444,8 +444,9 @@ def main() -> int:
 
     report = (
         "# VI RUSH — YouTube Shorts Analytics\n\n"
-        f"**Period:** {start_date.isoformat()} to {end_date.isoformat()} "
-        "(UTC; latest complete day only)\n\n"
+        f"**Daily activity window:** {start_date.isoformat()} to {end_date.isoformat()} "
+        "(UTC; latest 28 complete days)\n"
+        f"**Per-video performance:** lifetime totals through {end_date.isoformat()} UTC\n\n"
         + channel_text + "\n\n"
         + status_note + "\n\n"
         "## Published Shorts performance\n\n"
