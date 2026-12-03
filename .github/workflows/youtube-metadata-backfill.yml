@@ -1,3 +1,4 @@
+# Recheck existing Shorts metadata against the currently configured Google OAuth grant.
 name: VI RUSH Existing Shorts Metadata Backfill
 
 on:
