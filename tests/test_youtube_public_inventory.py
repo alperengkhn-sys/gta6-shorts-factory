@@ -58,5 +58,27 @@ class PublicYouTubeInventoryTests(unittest.TestCase):
         self.assertIn("No separate Videos tab is exposed", report)
 
 
+    def test_report_distinguishes_public_zero_views_from_unavailable_counts(self):
+        entries = {
+            "Shorts": [
+                {"id": "abc123", "title": "Has views"},
+                {"id": "def456", "title": "No views"},
+                {"id": "ghi789", "title": "Unknown"},
+            ],
+            "Videos": [],
+        }
+        metrics = {
+            "abc123": {"view_count": 12, "title": "Has views", "error": ""},
+            "def456": {"view_count": 0, "title": "No views", "error": ""},
+            "ghi789": {"view_count": None, "title": "Unknown", "error": "unavailable"},
+        }
+        report = build_report(entries, {}, 3, {}, metrics)
+        self.assertIn("Videos with readable public view counts: **2 / 3**", report)
+        self.assertIn("Total public views across readable videos: **12**", report)
+        self.assertIn("Videos showing 0 public views: **1**", report)
+        self.assertIn("Videos with unavailable public view counts: **1**", report)
+        self.assertIn("| No views | def456 |  | Shorts | 0 |", report)
+        self.assertIn("| Unknown | ghi789 |  | Shorts | Not available |", report)
+
 if __name__ == "__main__":
     unittest.main()
