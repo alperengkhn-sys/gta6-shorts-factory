@@ -48,9 +48,9 @@ The Worker runs **once daily at 04:00 UTC (07:00 Europe/Istanbul)**, after the C
 
 ## YouTube metadata and cover
 
-- Titles are generated from each source's clip title/topic and editorial angle; generic repeated title templates are avoided.
-- Descriptions open with two lines that describe the actual clip and include source credit, a question and a VI RUSH subscription prompt.
-- Tags include GTA VI terms plus relevant topic-specific search phrases. YouTube says title, thumbnail and description are more important for discovery than tags; tags play a minimal role except for common misspellings.
+- Titles are based on the actual English source title, retain the specific event/topic, stay within 100 characters and do not append repeated VI RUSH/#Shorts template text. Generic or vague source titles are rejected instead of being disguised with filler.
+- Descriptions use a short clip-specific summary, creator credit, the original Twitch source link and one concise channel prompt. The original title is not repeated as a separate filler line.
+- Tags are limited to the main GTA VI terms plus topic phrases detected from the source title; unrelated angle tags and broad keyword stuffing are excluded. Hashtags are limited to the GTA VI identifiers, at most one relevant topic hashtag and #Shorts.
 - The cover is selected from a sharp early gameplay frame. YouTube's `thumbnails.set` accepts the existing `youtube.upload` scope; when read scope is unavailable, the uploader keeps the 120-second processing buffer and then calls the thumbnail API instead of skipping the cover.
 - Shorts custom thumbnail availability also depends on channel verification/eligibility and YouTube's current account workflow.
 
@@ -94,6 +94,8 @@ The buyer build checks the central service on first use and rechecks every ten m
 This is online activation and revocation, not unbreakable DRM. A buyer who controls and rewrites their own copy can patch client-side checks; contract terms, vendor-hosted services and revocation are additional enforcement controls. See [Commercial license terms](docs/COMMERCIAL-LICENSE-TERMS.md).
 
 ## Existing channel audit
+
+The repository's `.github/published-clips/` folder is an automation audit log, not a verified count of public videos on `@VIRUSHGTA6`. At the current code audit it contains 108 JSON marker files. Those files record uploader callbacks marked successful; they do not prove that all listed videos are visible on the intended channel today. The OAuth account may target a different YouTube channel, and a video can later be deleted, made private or otherwise become unavailable. Do not present the marker-file count as the channel's video count. The Analytics workflow now checks the OAuth account against the expected `@VIRUSHGTA6` handle and reports a mismatch before attributing view counts.
 
 Do not automatically delete, dispute, unlist or re-upload previously published videos. The new safeguards prevent future risky sources; they do not remove an existing Content ID claim or copyright strike.
 
