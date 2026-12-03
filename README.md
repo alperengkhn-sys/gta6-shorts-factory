@@ -71,7 +71,11 @@ The Worker runs **once daily at 04:00 UTC (07:00 Europe/Istanbul)**, after the C
 - `OPENAI_API_KEY` (used only where the configured editorial/visual review actually calls it)
 - Optional Instagram Reels: `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_USER_ID`, and repository variable `META_GRAPH_VERSION`
 
-The YouTube publisher requires `youtube.upload`; this remains sufficient for new video uploads and `thumbnails.set`, and Analytics changes do not modify the upload flow. The Analytics workflow separately requires both `youtube.readonly` and `yt-analytics.readonly` for its report queries. The workflow verifies the actual granted scopes, checks which channel the OAuth account represents where the Data API is available, and saves a readable Markdown report as a GitHub Actions artifact even when the run fails. Without read scope, the uploader waits 120 seconds before setting the cover; read scope enables exact processing-status polling. `youtube.force-ssl` is optional for existing-video metadata edits and is not required for new-video publishing.
+The YouTube publisher requires `youtube.upload` for new video uploads. One shared `YOUTUBE_REFRESH_TOKEN` can retain this scope and add the scopes below without changing the uploader's secret name:
+- `youtube.readonly` and `yt-analytics.readonly` enable channel verification and YouTube Analytics reports.
+- `youtube.force-ssl` enables the optional existing-video title, description and tag backfill. It is not required for new-video publishing.
+
+The Analytics workflow checks the actual granted scopes and confirms that the authorized account is `@VIRUSHGTA6` before attributing statistics. The manual `VI RUSH Existing Shorts Metadata Backfill` workflow checks the channel's actual uploads playlist, reads each original Twitch clip title, applies the same quality-filtered SEO builder used for new uploads, and only updates eligible YouTube snippet metadata. It never changes video files, privacy status, thumbnail, deletes or re-uploads existing videos. Use dry-run mode first; enable `apply_changes` only after reviewing the generated report. The refresh token must include all four scopes listed above.
 
 ## Optional social destinations
 
@@ -99,7 +103,7 @@ The repository's `.github/published-clips/` folder is an automation audit log, n
 
 Do not automatically delete, dispute, unlist or re-upload previously published videos. The new safeguards prevent future risky sources; they do not remove an existing Content ID claim or copyright strike.
 
-Audit existing Shorts in YouTube Studio > Content > Restrictions. Separate Content ID claims from copyright takedowns/strikes, verify each source and audio licence, and compare source duration to the creator's permission. This workflow is audit-only: it does not edit, replace, unlist, dispute or re-upload existing videos.
+Audit existing Shorts in YouTube Studio > Content > Restrictions. Separate Content ID claims from copyright takedowns/strikes, verify each source and audio licence, and compare source duration to the creator's permission. The metadata backfill workflow changes only title, description and tags for a source whose original Twitch metadata passes the quality checks. It does not alter video media, privacy, thumbnail, visibility, restrictions, claims or strikes; it does not delete, unlist, dispute or re-upload videos.
 
 The detailed 53-video audit sequence, 10-point pre-publish checklist, 20 title examples, description structure and five Shorts analytics metrics are in [VI RUSH Channel Operations](docs/VI-RUSH-CHANNEL-OPERATIONS.md).
 
