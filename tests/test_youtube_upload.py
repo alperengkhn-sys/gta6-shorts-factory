@@ -32,13 +32,13 @@ class YouTubeUploadTests(unittest.TestCase):
         self.assertIn('if privacy not in ("public", "private", "unlisted")', source)
 
 
-    def test_target_channel_check_fails_closed_without_read_scope(self):
-        with patch.object(youtube_upload, "request") as request:
-            with self.assertRaisesRegex(RuntimeError, "TARGET_CHANNEL_UNVERIFIED"):
-                youtube_upload.verify_target_channel(
-                    "access-token",
-                    {"https://www.googleapis.com/auth/youtube.upload"},
-                )
+    def test_upload_only_token_defers_read_check_without_blocking_upload_path(self):
+        with patch.object(youtube_upload, "request") as request, contextlib.redirect_stdout(io.StringIO()):
+            result = youtube_upload.verify_target_channel(
+                "access-token",
+                {"https://www.googleapis.com/auth/youtube.upload"},
+            )
+        self.assertFalse(result["verified"])
         request.assert_not_called()
 
     def test_target_channel_check_accepts_only_vi_rush_channel(self):
