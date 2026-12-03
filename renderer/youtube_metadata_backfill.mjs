@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs/promises";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { buildYouTubeMetadata } from "../src/youtube-seo.mjs";
 
@@ -402,7 +402,13 @@ async function main() {
         console.log("UPDATED " + marker.videoId + ": " + metadata.title);
       }
     } catch (error) {
-      results.push({ ...base, status: "failed", reason: String(error.message || error).slice(0, 900) });
+      const reason = String(error.message || error).slice(0, 900);
+      const unavailable = /no longer available|not available|clip.*unavailable|http 404/i.test(reason);
+      results.push({
+        ...base,
+        status: unavailable ? "skipped_source_unavailable" : "failed",
+        reason,
+      });
     }
   }
 
