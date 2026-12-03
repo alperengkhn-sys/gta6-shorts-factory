@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: vi-rush-youtube-analytics
+  group: vi-rush-youtube-analytics-direct-api
   cancel-in-progress: false
 jobs:
   analytics:
