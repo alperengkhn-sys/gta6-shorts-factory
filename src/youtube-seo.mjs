@@ -27,7 +27,7 @@ const HIGH_RISK_TOPIC_PATTERNS = [
 
 const TOPIC_RULES = [
   { test: /\bpolice|cop|cops|officer|wanted level|sheriff\b/i, tag: "GTA 6 police", hashtag: "#GTA6Police" },
-  { test: /\bchase|pursuit\b/i, tag: "GTA 6 police chase", hashtag: "#GTA6Police" },
+  { test: /\b(?:police|cop|cops|officer)\s+(?:car\s+)?chase\b|\bpolice pursuit\b|\bpursuit by police\b/i, tag: "GTA 6 police chase", hashtag: "#GTA6Police" },
   { test: /\bcar|cars|vehicle|truck|motorcycle|bike|driving|barrel roll|crash\b/i, tag: "GTA 6 cars", hashtag: "#GTA6Cars" },
   { test: /\brelationship|dating|romance|girlfriend|boyfriend\b/i, tag: "GTA 6 relationships", hashtag: "#GTA6Story" },
   { test: /\bjason|lucia|character\b/i, tag: "GTA 6 characters", hashtag: "#GTA6Characters" },
