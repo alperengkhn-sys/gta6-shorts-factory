@@ -774,7 +774,7 @@ def main():
         analysis_path.write_text(json.dumps(analysis,indent=2),encoding="utf-8")
         duration=min(175.0,edited_duration)
         narration_text = clean(a.narration_text)
-        if not narration_text and os.environ.get("RENDER_TEST_MODE") == "1":
+        if not narration_text and os.environ.get("RENDER_TEST_MODE") == "1" and os.environ.get("RENDER_TEST_NO_VOICEOVER") != "1":
             narration_text = (
                 "This is an isolated VI RUSH render test. "
                 "The original clip audio stays in the mix beneath the narration. "
