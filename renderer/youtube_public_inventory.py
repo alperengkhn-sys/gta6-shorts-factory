@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -72,6 +73,54 @@ def merge_public_entries(shorts: list[dict], videos: list[dict]) -> dict[str, di
     return merged
 
 
+def fetch_public_view_counts(public: dict[str, dict]) -> dict[str, dict]:
+    """Read public view counts from each public watch page without channel OAuth."""
+    try:
+        from yt_dlp import YoutubeDL
+    except ImportError:
+        raise RuntimeError("yt-dlp is not installed in this workflow.")
+
+    options = {
+        "skip_download": True,
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "ignoreerrors": False,
+        "socket_timeout": 20,
+        "retries": 2,
+        "extractor_args": {"youtube": {"player_client": ["web"]}},
+    }
+    results: dict[str, dict] = {}
+    with YoutubeDL(options) as ydl:
+        total = len(public)
+        for index, (video_id, item) in enumerate(public.items(), start=1):
+            try:
+                details = ydl.extract_info(item["url"], download=False)
+                if not isinstance(details, dict):
+                    raise RuntimeError("YouTube returned no video details.")
+                raw_count = details.get("view_count")
+                count = int(raw_count) if raw_count is not None else None
+                results[video_id] = {
+                    "view_count": count,
+                    "title": str(details.get("title") or item.get("title") or video_id),
+                    "error": "" if count is not None else "YouTube did not return a public view count.",
+                }
+            except Exception as exc:
+                results[video_id] = {
+                    "view_count": None,
+                    "title": item.get("title") or video_id,
+                    "error": str(exc)[:500],
+                }
+            if index % 10 == 0 or index == total:
+                known = sum(1 for value in results.values() if value.get("view_count") is not None)
+                print(
+                    f"PUBLIC_VIEW_COUNT_PROGRESS: {index}/{total} checked; {known} counts available.",
+                    flush=True,
+                )
+            time.sleep(0.15)
+    return results
+
+
 def markdown_table(headers: list[str], rows: list[list[str]]) -> str:
     if not rows:
         return "_No public entries were returned for this tab._"
@@ -89,6 +138,7 @@ def build_report(
     tab_errors: dict[str, str],
     marker_files: int,
     markers: dict[str, str],
+    view_counts: dict[str, dict] | None = None,
 ) -> str:
     shorts = tab_entries.get("Shorts", [])
     videos = tab_entries.get("Videos", [])
@@ -98,6 +148,14 @@ def build_report(
     matched = public_ids & marker_ids
     marker_not_public = marker_ids - public_ids
     public_without_marker = public_ids - marker_ids
+    view_counts = view_counts or {}
+    known_view_values = [
+        int(value["view_count"])
+        for value in view_counts.values()
+        if value.get("view_count") is not None
+    ]
+    zero_view_count = sum(1 for value in known_view_values if value == 0)
+    unknown_view_count = max(0, len(public) - len(known_view_values))
 
     status = "Public channel listing completed."
     if tab_errors:
@@ -121,29 +179,49 @@ def build_report(
         f"- Marker IDs also visible in public channel tabs: **{len(matched)}**",
         f"- Marker IDs not visible in public channel tabs: **{len(marker_not_public)}**",
         f"- Public channel videos without factory markers: **{len(public_without_marker)}**",
+        f"- Videos with readable public view counts: **{len(known_view_values)} / {len(public)}**",
+        f"- Total public views across readable videos: **{sum(known_view_values):,}**" if known_view_values else "- Total public views: **not available**",
+        f"- Videos showing 0 public views: **{zero_view_count}**" if known_view_values else "- Videos showing 0 public views: **not measured**",
+        f"- Videos with unavailable public view counts: **{unknown_view_count}**",
         "",
         ("**Channel layout:** No separate Videos tab is exposed; the public Shorts tab is the channel's visible upload listing. " if not videos else ""),
         "**Important:** The public count comes from the channel's visible Shorts and Videos tabs, deduplicated by YouTube video ID. GitHub marker files are only factory upload records and are not treated as channel videos. An item missing from the public tabs may be private, unlisted, deleted, or otherwise not publicly listed; this report does not infer which.",
         "",
     ]
+    if unknown_view_count:
+        lines.extend([
+            "## View-count availability",
+            "",
+            f"Public view counts were available for {len(known_view_values)} of {len(public)} public videos. "
+            "Unavailable values are shown as “Not available”, never assumed to be zero.",
+            "",
+        ])
     if tab_errors:
         lines.extend(["## Tab errors", ""])
         for tab, error in tab_errors.items():
             lines.append(f"- **{tab}:** {error}")
         lines.append("")
 
-    rows = [
-        [item["title"], item["id"], item["published"], ", ".join(item["tabs"]), item["url"]]
-        for item in sorted(
-            public.values(),
-            key=lambda item: item.get("published") or "",
-            reverse=True,
-        )
-    ]
+    rows = []
+    for item in sorted(
+        public.values(),
+        key=lambda item: item.get("published") or "",
+        reverse=True,
+    ):
+        metric = view_counts.get(item["id"], {})
+        value = metric.get("view_count")
+        rows.append([
+            metric.get("title") or item["title"],
+            item["id"],
+            item["published"],
+            ", ".join(item["tabs"]),
+            f"{int(value):,}" if value is not None else "Not available",
+            item["url"],
+        ])
     lines.extend([
         "## Public videos and Shorts",
         "",
-        markdown_table(["Title", "Video ID", "Upload date", "Tab", "URL"], rows),
+        markdown_table(["Title", "Video ID", "Upload date", "Tab", "Views", "URL"], rows),
         "",
     ])
 
@@ -205,7 +283,9 @@ def main() -> int:
     marker_files, markers = load_factory_markers()
     try:
         entries, errors = fetch_public_tabs()
-        report = build_report(entries, errors, marker_files, markers)
+        public = merge_public_entries(entries.get("Shorts", []), entries.get("Videos", []))
+        view_counts = fetch_public_view_counts(public)
+        report = build_report(entries, errors, marker_files, markers, view_counts)
         output_path.write_text(report.rstrip() + "\n", encoding="utf-8")
         print(report)
         return 1 if len(errors) == len(TAB_URLS) else 0
