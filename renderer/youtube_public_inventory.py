@@ -81,40 +81,50 @@ def fetch_public_view_counts(public: dict[str, dict]) -> dict[str, dict]:
     except ImportError:
         raise RuntimeError("yt-dlp is not installed in this workflow.")
 
-    options = {
+    base_options = {
         "skip_download": True,
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
         "ignoreerrors": False,
-        "socket_timeout": 12,
-        "retries": 1,
-        "extractor_retries": 1,
+        "socket_timeout": 10,
+        "retries": 0,
+        "extractor_retries": 0,
         "cachedir": False,
-        "extractor_args": {"youtube": {"player_client": ["web"]}},
     }
+    player_clients = ("ios", "android", "web")
 
     def read_one(video_id: str, item: dict) -> tuple[str, dict]:
-        try:
-            with YoutubeDL(options) as ydl:
-                details = ydl.extract_info(item["url"], download=False)
-            if not isinstance(details, dict):
-                raise RuntimeError("YouTube returned no video details.")
-            raw_count = details.get("view_count")
-            count = int(raw_count) if raw_count is not None else None
-            return video_id, {
-                "view_count": count,
-                "title": str(details.get("title") or item.get("title") or video_id),
-                "upload_date": str(details.get("upload_date") or details.get("release_date") or ""),
-                "error": "" if count is not None else "YouTube did not return a public view count.",
+        errors = []
+        for client in player_clients:
+            options = {
+                **base_options,
+                "extractor_args": {"youtube": {"player_client": [client]}},
             }
-        except Exception as exc:
-            return video_id, {
-                "view_count": None,
-                "title": item.get("title") or video_id,
-                "upload_date": "",
-                "error": str(exc)[:500],
-            }
+            try:
+                with YoutubeDL(options) as ydl:
+                    details = ydl.extract_info(item["url"], download=False)
+                if not isinstance(details, dict):
+                    raise RuntimeError("YouTube returned no video details.")
+                raw_count = details.get("view_count")
+                count = int(raw_count) if raw_count is not None else None
+                if count is not None:
+                    return video_id, {
+                        "view_count": count,
+                        "title": str(details.get("title") or item.get("title") or video_id),
+                        "upload_date": str(details.get("upload_date") or details.get("release_date") or ""),
+                        "error": "",
+                        "player_client": client,
+                    }
+                errors.append(f"{client}: view count was not returned")
+            except Exception as exc:
+                errors.append(f"{client}: {str(exc)[:220]}")
+        return video_id, {
+            "view_count": None,
+            "title": item.get("title") or video_id,
+            "upload_date": "",
+            "error": " | ".join(errors)[:1000],
+        }
 
     results: dict[str, dict] = {}
     total = len(public)
