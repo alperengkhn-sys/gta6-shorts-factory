@@ -77,6 +77,7 @@ def fetch_public_view_counts(public: dict[str, dict]) -> dict[str, dict]:
     """Read public view counts from each public watch page without channel OAuth."""
     try:
         from yt_dlp import YoutubeDL
+        from concurrent.futures import ThreadPoolExecutor, as_completed
     except ImportError:
         raise RuntimeError("yt-dlp is not installed in this workflow.")
 
@@ -86,38 +87,55 @@ def fetch_public_view_counts(public: dict[str, dict]) -> dict[str, dict]:
         "quiet": True,
         "no_warnings": True,
         "ignoreerrors": False,
-        "socket_timeout": 20,
-        "retries": 2,
+        "socket_timeout": 12,
+        "retries": 1,
+        "extractor_retries": 1,
+        "cachedir": False,
         "extractor_args": {"youtube": {"player_client": ["web"]}},
     }
-    results: dict[str, dict] = {}
-    with YoutubeDL(options) as ydl:
-        total = len(public)
-        for index, (video_id, item) in enumerate(public.items(), start=1):
-            try:
+
+    def read_one(video_id: str, item: dict) -> tuple[str, dict]:
+        try:
+            with YoutubeDL(options) as ydl:
                 details = ydl.extract_info(item["url"], download=False)
-                if not isinstance(details, dict):
-                    raise RuntimeError("YouTube returned no video details.")
-                raw_count = details.get("view_count")
-                count = int(raw_count) if raw_count is not None else None
-                results[video_id] = {
-                    "view_count": count,
-                    "title": str(details.get("title") or item.get("title") or video_id),
-                    "error": "" if count is not None else "YouTube did not return a public view count.",
-                }
-            except Exception as exc:
-                results[video_id] = {
-                    "view_count": None,
-                    "title": item.get("title") or video_id,
-                    "error": str(exc)[:500],
-                }
+            if not isinstance(details, dict):
+                raise RuntimeError("YouTube returned no video details.")
+            raw_count = details.get("view_count")
+            count = int(raw_count) if raw_count is not None else None
+            return video_id, {
+                "view_count": count,
+                "title": str(details.get("title") or item.get("title") or video_id),
+                "upload_date": str(details.get("upload_date") or details.get("release_date") or ""),
+                "error": "" if count is not None else "YouTube did not return a public view count.",
+            }
+        except Exception as exc:
+            return video_id, {
+                "view_count": None,
+                "title": item.get("title") or video_id,
+                "upload_date": "",
+                "error": str(exc)[:500],
+            }
+
+    results: dict[str, dict] = {}
+    total = len(public)
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [
+            executor.submit(read_one, video_id, item)
+            for video_id, item in public.items()
+        ]
+        for index, future in enumerate(as_completed(futures), start=1):
+            video_id, result = future.result()
+            results[video_id] = result
             if index % 10 == 0 or index == total:
-                known = sum(1 for value in results.values() if value.get("view_count") is not None)
+                known = sum(
+                    1 for value in results.values()
+                    if value.get("view_count") is not None
+                )
                 print(
-                    f"PUBLIC_VIEW_COUNT_PROGRESS: {index}/{total} checked; {known} counts available.",
+                    f"PUBLIC_VIEW_COUNT_PROGRESS: {index}/{total} checked; "
+                    f"{known} counts available.",
                     flush=True,
                 )
-            time.sleep(0.15)
     return results
 
 
@@ -213,7 +231,7 @@ def build_report(
         rows.append([
             metric.get("title") or item["title"],
             item["id"],
-            item["published"],
+            metric.get("upload_date") or item["published"],
             ", ".join(item["tabs"]),
             f"{int(value):,}" if value is not None else "Not available",
             item["url"],
