@@ -149,10 +149,10 @@ export function buildYouTubeMetadata({
 
   const containsGameName = /\bGTA\s*(?:VI|6)\b|Grand Theft Auto\s*VI/i.test(topic);
   const titleText = smartTitleCase(topic)
-    .replace(/\\bGta\\b/gi, "GTA")
-    .replace(/\\bVi\\b/gi, "VI")
-    .replace(/\\bXqc\\b/gi, "xQc")
-    .replace(/\\bNsfw\\b/gi, "NSFW");
+    .replace(/\bGta\b/gi, "GTA")
+    .replace(/\bVi\b/gi, "VI")
+    .replace(/\bXqc\b/gi, "xQc")
+    .replace(/\bNsfw\b/gi, "NSFW");
   const title = fitTitle(
     containsGameName ? titleText : titleText + " | GTA 6",
     100,
