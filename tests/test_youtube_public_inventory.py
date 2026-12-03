@@ -55,6 +55,7 @@ class PublicYouTubeInventoryTests(unittest.TestCase):
         self.assertIn("GitHub factory marker files: **108**", report)
         self.assertIn("Marker IDs not visible in public channel tabs: **1**", report)
         self.assertIn("not treated as channel videos", report)
+        self.assertIn("No separate Videos tab is exposed", report)
 
 
 if __name__ == "__main__":
