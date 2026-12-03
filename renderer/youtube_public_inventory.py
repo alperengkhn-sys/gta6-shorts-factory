@@ -311,9 +311,10 @@ def main() -> int:
     marker_files, markers = load_factory_markers()
     try:
         entries, errors = fetch_public_tabs()
-        public = merge_public_entries(entries.get("Shorts", []), entries.get("Videos", []))
-        view_counts = fetch_public_view_counts(public)
-        report = build_report(entries, errors, marker_files, markers, view_counts)
+        # Count public channel entries only. View and engagement metrics are fetched
+        # separately from the authenticated YouTube Analytics API, avoiding a slow
+        # per-video web-player scrape that can be blocked by YouTube anti-bot checks.
+        report = build_report(entries, errors, marker_files, markers, view_counts={})
         output_path.write_text(report.rstrip() + "\n", encoding="utf-8")
         print(report)
         return 1 if len(errors) == len(TAB_URLS) else 0
