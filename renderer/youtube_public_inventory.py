@@ -6,7 +6,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 
 CHANNEL_HANDLE = "VIRUSHGTA6"
@@ -25,7 +25,7 @@ def video_id_from_url(value: str) -> str:
     if host in {"youtu.be", "www.youtu.be"}:
         return parsed.path.strip("/").split("/")[0]
     if host.endswith("youtube.com"):
-        video_id = (parsed.query and __import__("urllib.parse", fromlist=["parse_qs"]).parse_qs(parsed.query).get("v") or [""])[0]
+        video_id = (parse_qs(parsed.query).get("v") or [""])[0]
         if video_id:
             return video_id
         parts = [part for part in parsed.path.split("/") if part]
