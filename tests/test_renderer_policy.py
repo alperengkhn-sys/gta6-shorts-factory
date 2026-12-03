@@ -14,13 +14,14 @@ class RendererPolicyTests(unittest.TestCase):
         os.environ.pop("RENDER_TEST_MODE", None)
         os.environ["OFFLINE_MIN_SCORE"] = "68"
 
-    def test_voiceover_generator_is_removed(self):
-        self.assertFalse(hasattr(render, "create_voiceover"))
+    def test_neural_voiceover_generator_is_connected(self):
+        self.assertTrue(callable(render.generate_voiceover))
+        self.assertTrue(callable(render.generate_original_soundtrack))
 
-    def test_renderer_has_no_subtitle_filter_parameter(self):
-        self.assertNotIn("subtitles_path", render.video_filter.__code__.co_varnames)
-        graph, _ = render.video_filter(45, [])
-        self.assertNotIn("subtitles=", graph)
+    def test_renderer_supports_burned_caption_filter(self):
+        self.assertIn("subtitle_path", render.video_filter.__code__.co_varnames)
+        graph, _ = render.video_filter(45, [], subtitle_path="captions.srt")
+        self.assertIn("subtitles=", graph)
 
     def test_low_visual_activity_is_rejected(self):
         metrics = {
