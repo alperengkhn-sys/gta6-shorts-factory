@@ -780,21 +780,21 @@ def main():
                 "The original clip audio stays in the mix beneath the narration. "
                 "Captions follow the spoken sentences."
             )
-        if not narration_text:
-            raise RuntimeError("AI narration text is missing; refusing to publish a silent-commentary render.")
-        voiceover_path = w / "vi-rush-ai-narration.wav"
-        subtitles_path = w / "vi-rush-captions.srt"
-        voiceover_report = generate_voiceover(
-            narration_text,
-            voiceover_path,
-            subtitles_path,
-            Path("renderer/models"),
-            voice=a.tts_voice,
-        )
-        soundtrack_path = w / "vi-rush-original-soundtrack.wav"
-        soundtrack_report = generate_original_soundtrack(
-            soundtrack_path, duration, seed_text=title
-        )
+
+        voiceover_report = None
+        subtitles_path = None
+        voiceover_path = None
+        if narration_text:
+            voiceover_path = w / "vi-rush-ai-narration.wav"
+            subtitles_path = w / "vi-rush-captions.srt"
+            voiceover_report = generate_voiceover(
+                narration_text,
+                voiceover_path,
+                subtitles_path,
+                Path("renderer/models"),
+                voice=a.tts_voice,
+            )
+
         assets=branding_assets()
         mature_edit=analysis["vision_review"].get("editing_treatment")=="mature_non_explicit"
         vf,overlay_inputs=video_filter(
@@ -815,55 +815,66 @@ def main():
              "-filter_threads","1","-threads","2","-y","-i",str(media_for_render)]
         if assets:
             render_cmd+=overlay_inputs[:-2]
-        voice_input_index = 1 + len(assets)
-        music_input_index = voice_input_index + 1
-        render_cmd += ["-i", str(voiceover_path), "-i", str(soundtrack_path)]
-        if not assets:
-            vf=f"[0:v]{vf}[vout]"
-            video_map="[vout]"
-        else:
             video_map=overlay_inputs[-1]
-            vf+=";" if vf else ""
-        vf += (
-            f"[0:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[sourceaudio];"
-            f"[{voice_input_index}:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
-            f"volume=1.12,apad=whole_dur={duration:.3f},atrim=duration={duration:.3f}[voice];"
-            f"[{music_input_index}:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
-            f"volume=0.55,atrim=duration={duration:.3f}[music];"
-            "[voice]asplit=2[voice_key][voice_mix];"
-            "[sourceaudio][voice_key]sidechaincompress=threshold=0.025:ratio=7:attack=18:release=520[ducked];"
-            "[ducked][voice_mix]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[spoken];"
-            "[spoken][music]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
-            "alimiter=limit=0.96[aout]"
-        )
-        render_cmd+=["-filter_complex",vf,"-map",video_map,"-map","[aout]"]
-        render_cmd+=["-t",str(duration),"-r","30",
-             "-c:v","libx264","-preset","medium","-crf","19","-profile:v","high",
+            vf += ";"
+        else:
+            video_map="[vout]"
+            vf=f"[0:v]{vf}[vout]"
+
+        if voiceover_path:
+            voice_input_index = 1 + len(assets)
+            render_cmd += ["-i", str(voiceover_path)]
+            vf += (
+                f"[0:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[sourceaudio];"
+                f"[{voice_input_index}:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+                f"volume=1.08,apad=whole_dur={duration:.3f},atrim=duration={duration:.3f}[voice];"
+                "[sourceaudio][voice]sidechaincompress=threshold=0.025:ratio=5:attack=18:release=520[ducked];"
+                "[ducked][voice]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                "alimiter=limit=0.96[aout]"
+            )
+            audio_args=["-map","[aout]"]
+        else:
+            # Original source audio remains unchanged; no AI voice or generated music is mixed in.
+            audio_args=["-map","0:a:0"]
+
+        render_cmd += ["-filter_complex",vf,"-map",video_map,*audio_args,
+             "-t",str(duration),"-r","30",
+             "-c:v","libx264","-preset",encoder_preset,"-crf","19","-profile:v","high",
              "-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart",str(main_content)]
-        print(f"RENDER_STAGE: encoding original gameplay audio with {len(assets)} channel overlays",flush=True)
+        print(
+            "RENDER_STAGE: encoding vertical gameplay; original source audio preserved"
+            + (" with optional neural commentary" if voiceover_report else " without added voice or background music")
+            + f"; {len(assets)} channel overlays",
+            flush=True,
+        )
         run(render_cmd)
 
         cover_path=out.parent/"short-cover.jpg"
         make_cover(media_for_render,title,duration,cover_path)
-        # Preserve creator audio, duck it while original neural narration speaks,
-        # and blend a fully original procedural music bed beneath both tracks.
         shutil.copyfile(main_content, out)
         captions_delivery = out.parent / "short-captions.srt"
-        shutil.copyfile(subtitles_path, captions_delivery)
-        analysis["ai_voiceover_added"]=True
+        if subtitles_path and subtitles_path.is_file():
+            shutil.copyfile(subtitles_path, captions_delivery)
+        else:
+            captions_delivery.write_text("", encoding="utf-8")
+        analysis["ai_voiceover_added"]=bool(voiceover_report)
         analysis["voiceover"]=voiceover_report
-        analysis["generated_subtitles_added"]=True
-        analysis["subtitle_file"]=str(captions_delivery)
-        analysis["soundtrack"]=soundtrack_report
+        analysis["generated_subtitles_added"]=bool(voiceover_report)
+        analysis["subtitle_file"]=str(captions_delivery) if voiceover_report else None
+        analysis["soundtrack_added"]=False
+        analysis["soundtrack"]={"added":False,"reason":"No background music is added by default."}
         analysis["opening_cover_seconds"] = 0.0
         analysis["audio_editing"]=(
-            "Original creator audio is retained and dynamically ducked under Kokoro neural "
-            "commentary; an original algorithmically synthesized VI RUSH soundtrack is mixed quietly underneath."
+            "Original creator audio is preserved; no generated voiceover or background music was added."
+            if not voiceover_report else
+            "Original creator audio is preserved and gently ducked only while explicitly supplied Kokoro neural commentary speaks; no background music is added."
         )
         analysis_path.write_text(json.dumps(analysis,indent=2),encoding="utf-8")
         print(
-            "RENDER_STAGE: neural voiceover, synchronized captions and original soundtrack "
-            f"mixed with creator audio; cover saved separately {cover_path}"
+            "RENDER_STAGE: original audio preserved; "
+            + ("optional narration and synchronized captions added" if voiceover_report else "no added narration, captions or background music")
+            + f"; cover saved separately {cover_path}",
+            flush=True,
         )
     check=json.loads(run(["ffprobe","-v","error","-show_entries","stream=codec_type,codec_name,width,height,duration",
                           "-show_entries","format=duration","-of","json",str(out)]))
