@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'renderer/youtube_metadata_backfill.mjs'
+      - 'src/youtube-seo.mjs'
       - '.github/workflows/youtube-metadata-backfill.yml'
   workflow_dispatch:
     inputs:
