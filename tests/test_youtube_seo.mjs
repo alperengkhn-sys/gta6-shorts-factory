@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildYouTubeMetadata } from "../src/youtube-seo.mjs";
 
-test("rejects German source titles so unpublished metadata stays English", () => {
+test("blocks German source titles instead of publishing untranslated metadata", () => {
   const metadata = buildYouTubeMetadata({
     originalTitle: "Leute fallen auf Wutköder Video rein",
     creatorName: "MontanaBlack88",
@@ -10,19 +10,19 @@ test("rejects German source titles so unpublished metadata stays English", () =>
   });
   assert.equal(metadata.qualityPass, false);
   assert.match(metadata.qualityReason, /not English/i);
+  assert.equal(metadata.title, "");
 });
 
-test("rejects non-Latin source titles and strips non-Latin display-name characters", () => {
+test("blocks non-Latin source titles", () => {
   const metadata = buildYouTubeMetadata({
     originalTitle: "Gta6 странная встреча в Vice City",
     creatorName: "стример evelone2004",
   });
   assert.equal(metadata.qualityPass, false);
-  assert.doesNotMatch(metadata.title, /[\u0400-\u04FF]/);
-  assert.ok(metadata.tags.includes("evelone2004 Twitch"));
+  assert.equal(metadata.title, "");
 });
 
-test("rejects likely Spanish source titles instead of copying them into English metadata", () => {
+test("blocks likely Spanish source titles instead of copying them into English metadata", () => {
   const metadata = buildYouTubeMetadata({
     originalTitle: "GTA 6: La persecución policial en Vice City",
     creatorName: "ExampleStreamer",
@@ -31,98 +31,66 @@ test("rejects likely Spanish source titles instead of copying them into English 
   assert.match(metadata.qualityReason, /not English/i);
 });
 
-test("adds supported topic tags for an English police title", () => {
+test("creates a concise clip-specific police chase title and relevant tags", () => {
   const metadata = buildYouTubeMetadata({
     originalTitle: "Police chase goes wrong in GTA 6",
     creatorName: "ExampleStreamer",
-    angle: "police",
+    sourceUrl: "https://www.twitch.tv/example/clip/ExampleSlug",
   });
-  assert.match(metadata.title, /Police chase goes wrong/);
-  assert.doesNotMatch(metadata.title, /wrong in GTA 6/);
+  assert.equal(metadata.title, "Police Chase Goes Wrong | GTA 6");
   assert.ok(metadata.tags.includes("GTA 6 police chase"));
   assert.ok(metadata.hashtags.includes("#GTA6Police"));
-  assert.ok(metadata.description.includes("#GTA6Police"));
+  assert.ok(metadata.description.includes("Police chase goes wrong in GTA 6."));
+  assert.ok(metadata.description.includes("Clip creator: ExampleStreamer."));
+  assert.ok(metadata.description.includes("Original Twitch clip:"));
+  assert.doesNotMatch(metadata.description, /Original clip title:/i);
+  assert.doesNotMatch(metadata.title, /VI RUSH|#Shorts|Police Action:/i);
 });
 
-test("respects YouTube title and tag limits and has safe fallbacks", () => {
+test("uses a source title with GTA 6 only once and preserves creator spelling", () => {
   const metadata = buildYouTubeMetadata({
-    originalTitle: "A".repeat(180),
+    originalTitle: "GTA 6: xQc on GTA 6 locking players into a relationship 👀",
+    creatorName: "xQc",
+  });
+  assert.equal(metadata.qualityPass, true);
+  assert.equal(metadata.title, "xQc on GTA 6 Locking Players into a Relationship");
+  assert.ok(metadata.description.includes("Clip creator: xQc."));
+  assert.ok(metadata.hashtags.includes("#GTA6Story"));
+  assert.ok(metadata.tags.includes("GTA 6 relationships"));
+});
+
+test("respects YouTube title, tag, and description limits", () => {
+  const metadata = buildYouTubeMetadata({
+    originalTitle: "An unexpectedly complicated police chase through several districts in GTA 6",
     creatorName: "Creator",
   });
+  assert.ok(metadata.qualityPass);
   assert.ok(metadata.title.length <= 100);
-  assert.ok(metadata.tags.length <= 20);
+  assert.ok(metadata.tags.length <= 15);
   assert.ok(metadata.tags.reduce((sum, tag) => sum + tag.length + 1, 0) <= 480);
   assert.ok(metadata.description.length <= 5000);
-
-  const fallback = buildYouTubeMetadata({});
-  assert.ok(fallback.title.startsWith("GTA 6 Gameplay Clip"));
-  assert.ok(fallback.hashtags.includes("#Shorts"));
 });
 
-test("uses an optional supplied hook in the same shared SEO package", () => {
-  const metadata = buildYouTubeMetadata({
-    originalTitle: "Police chase in GTA 6",
-    creatorName: "ExampleStreamer",
-    hook: "Unexpected turn",
-    angle: "police",
-  });
-  assert.equal(metadata.title, "GTA 6 Police Action: Police chase — ExampleStreamer | VI RUSH #Shorts");
-  assert.ok(metadata.description.includes("Unexpected turn."));
-});
-
-test("classifies PD shootout titles with police metadata and a specific title prefix", () => {
-  const metadata = buildYouTubeMetadata({
-    originalTitle: "pd shootout",
-    creatorName: "gtavitelevision",
-    angle: "police",
-    hook: "A GTA 6 police moment you don't want to miss.",
-  });
-  assert.equal(metadata.qualityPass, false);
-  assert.match(metadata.qualityReason, /generic/i);
-  assert.ok(metadata.tags.includes("GTA 6 police shootout"));
-  assert.ok(metadata.hashtags.includes("#GTA6Police"));
-  assert.ok(metadata.description.includes("A GTA 6 police moment"));
-});
-
-
-test("rejects one-letter and generic source titles instead of publishing template SEO", () => {
-  for (const originalTitle of ["w", "fight", "shootout", "pd shootout", "best mission"]) {
+test("does not manufacture generic titles when the source title is too vague", () => {
+  for (const originalTitle of ["", "w", "fight", "shootout", "pd shootout", "best mission", "GTA 6 gameplay clip"]) {
     const metadata = buildYouTubeMetadata({ originalTitle, creatorName: "Yugi2x" });
     assert.equal(metadata.qualityPass, false, originalTitle);
+    assert.equal(metadata.title, "");
+    assert.equal(metadata.tags.length, 0);
     assert.ok(metadata.qualityReason.length > 0);
   }
 });
 
-test("makes otherwise similar titles distinct by including the verified creator", () => {
-  const first = buildYouTubeMetadata({
-    originalTitle: "Police chase goes wrong in GTA 6",
-    creatorName: "CreatorOne",
-    angle: "police",
-  });
-  const second = buildYouTubeMetadata({
-    originalTitle: "Police chase goes wrong in GTA 6",
-    creatorName: "CreatorTwo",
-    angle: "police",
-  });
-  assert.equal(first.qualityPass, true);
-  assert.equal(second.qualityPass, true);
-  assert.notEqual(first.title, second.title);
-  assert.ok(first.title.includes("CreatorOne"));
-  assert.ok(second.title.includes("CreatorTwo"));
-});
-
-
-test("keeps creator identity in long titles while respecting YouTube's limit", () => {
+test("keeps a short hook out of title and avoids adding it as filler", () => {
   const metadata = buildYouTubeMetadata({
-    originalTitle: "An extremely unexpected and unusually complicated police chase through several districts in Grand Theft Auto VI",
-    creatorName: "CreatorWithLongName",
-    angle: "police",
+    originalTitle: "Police chase in GTA 6 takes a sharp turn",
+    creatorName: "ExampleStreamer",
+    hook: "Watch what happens next",
   });
-  assert.ok(metadata.qualityPass);
-  assert.ok(metadata.title.includes("CreatorWithLongName"));
-  assert.ok(metadata.title.length <= 100);
+  assert.equal(metadata.qualityPass, true);
+  assert.doesNotMatch(metadata.title, /Watch what happens next/i);
+  assert.doesNotMatch(metadata.description, /Watch what happens next/i);
 });
-
 
 test("blocks spoiler, leak and republished film/TV title signals", () => {
   for (const originalTitle of [
