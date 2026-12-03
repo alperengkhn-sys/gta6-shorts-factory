@@ -19,6 +19,8 @@ REQUIRED_SCOPES = {
     "https://www.googleapis.com/auth/youtube.readonly",
     "https://www.googleapis.com/auth/yt-analytics.readonly",
 }
+EXPECTED_CHANNEL_HANDLE = "VIRUSHGTA6"
+PER_VIDEO_START_DATE = "2005-01-01"
 METRICS = (
     "engagedViews,views,estimatedMinutesWatched,averageViewDuration,"
     "averageViewPercentage,likes,comments,shares,subscribersGained,subscribersLost"
@@ -85,26 +87,22 @@ def query_report(access_token: str, params: dict[str, str]) -> dict:
     )
 
 
-def fetch_authorized_channel(access_token: str) -> dict | None:
-    """Best-effort identity check so an OAuth token for a different channel is visible."""
-    query = urllib.parse.urlencode({"part": "id,snippet", "mine": "true", "maxResults": "5"})
-    try:
-        payload = request_json(
-            CHANNEL_URL + "?" + query,
-            headers={"Authorization": "Bearer " + access_token},
-        )
-    except RuntimeError:
-        return None
-    items = payload.get("items") or []
-    if not items:
-        return None
-    item = items[0]
-    snippet = item.get("snippet") or {}
-    return {
-        "id": str(item.get("id") or ""),
-        "title": str(snippet.get("title") or ""),
-        "custom_url": str(snippet.get("customUrl") or ""),
-    }
+def fetch_authorized_channels(access_token: str) -> list[dict]:
+    """Read all channels available to this OAuth account for a target-channel check."""
+    query = urllib.parse.urlencode({"part": "id,snippet", "mine": "true", "maxResults": "50"})
+    payload = request_json(
+        CHANNEL_URL + "?" + query,
+        headers={"Authorization": "Bearer " + access_token},
+    )
+    channels = []
+    for item in payload.get("items") or []:
+        snippet = item.get("snippet") or {}
+        channels.append({
+            "id": str(item.get("id") or ""),
+            "title": str(snippet.get("title") or ""),
+            "custom_url": str(snippet.get("customUrl") or ""),
+        })
+    return channels
 
 
 def as_number(value) -> float:
@@ -270,9 +268,44 @@ def main() -> int:
         )
         return 1
 
-    channel = fetch_authorized_channel(token)
     shorts = published_shorts()
-    common = {
+    try:
+        channels = fetch_authorized_channels(token)
+    except Exception as exc:
+        channels = []
+        channel_lookup_error = str(exc)[:1200]
+    else:
+        channel_lookup_error = ""
+
+    target_channel = next(
+        (
+            item for item in channels
+            if item.get("custom_url", "").lstrip("@").lower() == EXPECTED_CHANNEL_HANDLE.lower()
+        ),
+        None,
+    )
+    if channels and target_channel is None:
+        channel_list = ", ".join(
+            "@" + item.get("custom_url", "").lstrip("@") + " (" + item.get("id", "") + ")"
+            for item in channels
+        )
+        append_summary(
+            "# VI RUSH — YouTube Analytics: CHANNEL MISMATCH\n\n"
+            "**No Shorts views were queried. The refresh token belongs to a different channel/account.**\n\n"
+            f"Expected channel: **@{EXPECTED_CHANNEL_HANDLE}**\n\n"
+            f"Channels returned for the authorized Google account: {channel_list or 'none'}\n\n"
+            f"Published markers in the repository: **{len(shorts)}**. These markers are not a verified count of videos on the target channel."
+        )
+        return 1
+
+    channel = target_channel
+    lifetime_common = {
+        "ids": "channel==MINE",
+        "startDate": PER_VIDEO_START_DATE,
+        "endDate": end_date.isoformat(),
+        "metrics": METRICS,
+    }
+    daily_common = {
         "ids": "channel==MINE",
         "startDate": start_date.isoformat(),
         "endDate": end_date.isoformat(),
@@ -280,12 +313,12 @@ def main() -> int:
     }
 
     try:
-        video_params = build_video_report_params(common, list(shorts))
+        video_params = build_video_report_params(lifetime_common, list(shorts))
         video_report = query_report(token, video_params) if video_params else {
             "columnHeaders": [], "rows": []
         }
     except Exception as exc:
-        append_summary(build_error_report(exc, start_date=start_date, end_date=end_date))
+        append_summary(build_error_report(exc, start_date=PER_VIDEO_START_DATE, end_date=end_date))
         return 1
 
     video_rows, no_data_rows = make_video_rows(shorts, video_report)
@@ -295,7 +328,7 @@ def main() -> int:
     daily_rows: list[list[str]] = []
     try:
         daily_report = query_report(token, {
-            **common,
+            **daily_common,
             "dimensions": "day,creatorContentType",
             "sort": "day",
             "maxResults": "200",
@@ -319,11 +352,14 @@ def main() -> int:
     except Exception as exc:
         daily_error = str(exc)[:1800]
 
-    channel_text = "Could not read the authorized channel name through YouTube Data API."
+    channel_text = (
+        "**Authorized channel could not be confirmed:** "
+        + (channel_lookup_error or "YouTube Data API returned no channels for this account.")
+    )
     if channel:
         channel_text = (
-            f"**Authorized channel:** {channel['title']} "
-            f"({channel['custom_url'] or channel['id']}) — ID: {channel['id']}"
+            f"**Verified target channel:** {channel['title']} "
+            f"(@{channel['custom_url'].lstrip('@')} — ID: {channel['id']})"
         )
 
     status_note = (
@@ -362,7 +398,7 @@ def main() -> int:
             "**Daily report error:**\n\n    " + daily_error.replace("\n", "\n    ") + "\n\n"
             if daily_error else ""
         )
-        + "**Important:** A zero in a returned row is a measured zero for that metric. "
+        + "**Important:** Per-video metrics are lifetime totals through the latest complete UTC day; daily activity covers the latest 28 days. A zero in a returned row is a measured zero for that metric. "
           "A missing row is not treated as zero. This Analytics API report does not expose "
           "Shorts Feed impressions or viewed-versus-swiped-away; those are shown separately "
           "in YouTube Studio."
