@@ -828,8 +828,9 @@ def main():
             f"volume=1.12,apad=whole_dur={duration:.3f},atrim=duration={duration:.3f}[voice];"
             f"[{music_input_index}:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
             f"volume=0.55,atrim=duration={duration:.3f}[music];"
-            "[sourceaudio][voice]sidechaincompress=threshold=0.025:ratio=7:attack=18:release=520[ducked];"
-            "[ducked][voice]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[spoken];"
+            "[voice]asplit=2[voice_key][voice_mix];"
+            "[sourceaudio][voice_key]sidechaincompress=threshold=0.025:ratio=7:attack=18:release=520[ducked];"
+            "[ducked][voice_mix]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[spoken];"
             "[spoken][music]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
             "alimiter=limit=0.96[aout]"
         )
