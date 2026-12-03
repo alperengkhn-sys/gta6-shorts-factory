@@ -10,6 +10,8 @@ on:
       - 'renderer/permission_attestation.py'
       - 'renderer/backfill_content_fingerprints.py'
       - 'renderer/youtube_upload.py'
+      - 'renderer/youtube_metadata_backfill.mjs'
+      - '.github/workflows/youtube-metadata-backfill.yml'
       - 'tests/test_youtube_upload.py'
       - 'renderer/platform_publishers.py'
       - 'tests/test_platform_publishers.py'
@@ -76,6 +78,8 @@ jobs:
           /tmp/actionlint -color
       - name: Check Worker JavaScript syntax
         run: node --input-type=module --check < src/index.js
+      - name: Check existing Shorts metadata backfill syntax
+        run: node --check renderer/youtube_metadata_backfill.mjs
       - name: Check license policy module syntax
         run: node --check src/license-policy.mjs
       - name: Test commercial license policy and activation limits
