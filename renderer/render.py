@@ -8,6 +8,10 @@ except ImportError:
     from visual_quality import inspect_visual_quality, compute_content_fingerprint, find_published_duplicate, select_sharp_frame_time
 from urllib.parse import urlsplit
 import urllib.request
+try:
+    from .voiceover import generate_voiceover, generate_original_soundtrack
+except ImportError:
+    from voiceover import generate_voiceover, generate_original_soundtrack
 
 ACTION_TERMS = (
     "gta", "police chase", "car chase", "chase", "explosion", "explosive",
@@ -489,7 +493,7 @@ def _drawtext_escape(text):
             .replace("]", "\\]").replace(",", "\\,").replace(";", "\\;"))
 
 
-def video_filter(duration, assets, mature=False, hook_text=""):
+def video_filter(duration, assets, mature=False, hook_text="", subtitle_path=None):
     base = "scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920,setsar=1,unsharp=5:5:0.30:3:3:0.0"
     hook = clean(hook_text).strip()
     if not assets:
@@ -500,6 +504,13 @@ def video_filter(duration, assets, mature=False, hook_text=""):
                 f"text='{safe_hook}':fontcolor=white:fontsize=58:borderw=4:bordercolor=black:"
                 "box=1:boxcolor=black@0.68:boxborderw=18:x=(w-text_w)/2:y=270:"
                 "enable='between(t,0,2.8)'"
+            )
+        if subtitle_path:
+            subtitle_file = str(Path(subtitle_path).resolve()).replace("\\", "\\\\").replace(":", "\\:")
+            base += (
+                f",subtitles=filename='{subtitle_file}':"
+                "force_style='FontName=DejaVu Sans,FontSize=22,PrimaryColour=&H00FFFFFF,"
+                "OutlineColour=&HAA000000,Outline=4,Shadow=1,Alignment=2,MarginV=220'"
             )
         return base, []
     parts = [f"[0:v]{base}[base]"]
@@ -546,7 +557,16 @@ def video_filter(duration, assets, mature=False, hook_text=""):
         "x=(w-text_w)/2:y=1160:"
         f"enable='between(t,{max(0,duration-5):.3f},{duration:.3f})'[engagement]"
     )
-    return ";".join(parts), inputs + ["-map", "[engagement]"]
+    output_label = "engagement"
+    if subtitle_path:
+        subtitle_file = str(Path(subtitle_path).resolve()).replace("\\", "\\\\").replace(":", "\\:")
+        parts.append(
+            f"[{output_label}]subtitles=filename='{subtitle_file}':"
+            "force_style='FontName=DejaVu Sans,FontSize=22,PrimaryColour=&H00FFFFFF,"
+            "OutlineColour=&HAA000000,Outline=4,Shadow=1,Alignment=2,MarginV=220'[captioned]"
+        )
+        output_label = "captioned"
+    return ";".join(parts), inputs + ["-map", f"[{output_label}]"]
 
 
 def make_cover(video, title, duration, destination):
@@ -653,6 +673,8 @@ def main():
     ap.add_argument("--download-url", help="Short-lived direct MP4 URL returned by Twitch Clips Downloads API.")
     ap.add_argument("--title",required=True)
     ap.add_argument("--hook-text", default="", help="Factual on-screen opening hook shown for the first 2.8 seconds.")
+    ap.add_argument("--narration-text", default="", help="Original English commentary for local neural TTS and synchronized captions.")
+    ap.add_argument("--tts-voice", default=os.environ.get("VI_RUSH_TTS_VOICE", "am_adam"))
     ap.add_argument("--output",default="short.mp4")
     ap.add_argument("--max-source-seconds",type=float,default=120.0,
                     help="Maximum permitted seconds of the creator's source footage in the final edit.")
@@ -751,11 +773,34 @@ def main():
         analysis_path=out.parent/"render-analysis.json"
         analysis_path.write_text(json.dumps(analysis,indent=2),encoding="utf-8")
         duration=min(175.0,edited_duration)
+        narration_text = clean(a.narration_text)
+        if not narration_text and os.environ.get("RENDER_TEST_MODE") == "1":
+            narration_text = (
+                "This is an isolated VI RUSH render test. "
+                "The original clip audio stays in the mix beneath the narration. "
+                "Captions follow the spoken sentences."
+            )
+        if not narration_text:
+            raise RuntimeError("AI narration text is missing; refusing to publish a silent-commentary render.")
+        voiceover_path = w / "vi-rush-ai-narration.wav"
+        subtitles_path = w / "vi-rush-captions.srt"
+        voiceover_report = generate_voiceover(
+            narration_text,
+            voiceover_path,
+            subtitles_path,
+            Path("renderer/models"),
+            voice=a.tts_voice,
+        )
+        soundtrack_path = w / "vi-rush-original-soundtrack.wav"
+        soundtrack_report = generate_original_soundtrack(
+            soundtrack_path, duration, seed_text=title
+        )
         assets=branding_assets()
-        intro_duration = 0.30
-        brand_sting=create_brand_sting(w,duration=intro_duration)
         mature_edit=analysis["vision_review"].get("editing_treatment")=="mature_non_explicit"
-        vf,overlay_inputs=video_filter(duration,assets,mature=mature_edit,hook_text=a.hook_text)
+        vf,overlay_inputs=video_filter(
+            duration, assets, mature=mature_edit, hook_text=a.hook_text,
+            subtitle_path=subtitles_path,
+        )
         analysis["mature_content_editing"]={
             "applied":mature_edit,
             "opening_notice":"MATURE THEMES" if mature_edit else None,
@@ -768,13 +813,26 @@ def main():
              "-filter_threads","1","-threads","2","-y","-i",str(media_for_render)]
         if assets:
             render_cmd+=overlay_inputs[:-2]
+        voice_input_index = 1 + len(assets)
+        music_input_index = voice_input_index + 1
+        render_cmd += ["-i", str(voiceover_path), "-i", str(soundtrack_path)]
         if not assets:
             vf=f"[0:v]{vf}[vout]"
             video_map="[vout]"
         else:
             video_map=overlay_inputs[-1]
             vf+=";" if vf else ""
-        vf+="[0:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aout]"
+        vf += (
+            f"[0:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[sourceaudio];"
+            f"[{voice_input_index}:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+            f"volume=1.12,apad=whole_dur={duration:.3f},atrim=duration={duration:.3f}[voice];"
+            f"[{music_input_index}:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+            f"volume=0.13,atrim=duration={duration:.3f}[music];"
+            "[sourceaudio][voice]sidechaincompress=threshold=0.025:ratio=7:attack=18:release=520[ducked];"
+            "[ducked][voice]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[spoken];"
+            "[spoken][music]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+            "alimiter=limit=0.96[aout]"
+        )
         render_cmd+=["-filter_complex",vf,"-map",video_map,"-map","[aout]"]
         render_cmd+=["-t",str(duration),"-r","30",
              "-c:v","libx264","-preset","medium","-crf","19","-profile:v","high",
@@ -784,15 +842,26 @@ def main():
 
         cover_path=out.parent/"short-cover.jpg"
         make_cover(media_for_render,title,duration,cover_path)
-        # No synthetic intro music: the finished Short begins with the creator's original audio.
-        # The cover remains a separate thumbnail; channel branding stays in the video overlays.
+        # Preserve creator audio, duck it while original neural narration speaks,
+        # and blend a fully original procedural music bed beneath both tracks.
         shutil.copyfile(main_content, out)
-        analysis["ai_voiceover_added"]=False
-        analysis["generated_subtitles_added"]=False
+        captions_delivery = out.parent / "short-captions.srt"
+        shutil.copyfile(subtitles_path, captions_delivery)
+        analysis["ai_voiceover_added"]=True
+        analysis["voiceover"]=voiceover_report
+        analysis["generated_subtitles_added"]=True
+        analysis["subtitle_file"]=str(captions_delivery)
+        analysis["soundtrack"]=soundtrack_report
         analysis["opening_cover_seconds"] = 0.0
-        analysis["audio_editing"]="Original source audio preserved from the first frame; no added music or synthetic voiceover."
+        analysis["audio_editing"]=(
+            "Original creator audio is retained and dynamically ducked under Kokoro neural "
+            "commentary; an original algorithmically synthesized VI RUSH soundtrack is mixed quietly underneath."
+        )
         analysis_path.write_text(json.dumps(analysis,indent=2),encoding="utf-8")
-        print(f"RENDER_STAGE: original audio preserved from frame one; cover saved separately {cover_path}")
+        print(
+            "RENDER_STAGE: neural voiceover, synchronized captions and original soundtrack "
+            f"mixed with creator audio; cover saved separately {cover_path}"
+        )
     check=json.loads(run(["ffprobe","-v","error","-show_entries","stream=codec_type,codec_name,width,height,duration",
                           "-show_entries","format=duration","-of","json",str(out)]))
     video=next((x for x in check["streams"] if x["codec_type"]=="video"),{})
@@ -814,7 +883,9 @@ def main():
     print(json.dumps({"ok":True,"output":str(out),"duration":check["format"]["duration"],
                       "width":1080,"height":1920,"video":"h264","audio":"aac",
                       "original_audio_preserved":has_source_audio,
-                      "analysis":analysis,"cover":str(cover_path),"branding_overlays":len(assets)}))
+                      "ai_voiceover":True,"burned_in_captions":True,"original_soundtrack":True,
+                      "analysis":analysis,"cover":str(cover_path),
+                      "captions":str(out.parent/"short-captions.srt"),"branding_overlays":len(assets)}))
 
 if __name__=="__main__":
     try: main()
