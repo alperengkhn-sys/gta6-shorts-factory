@@ -144,6 +144,29 @@ async function fetchTargetChannel(token) {
   };
 }
 
+function fetchPublicShortsIds() {
+  const result = spawnSync(
+    "yt-dlp",
+    [
+      "--dump-single-json", "--skip-download", "--flat-playlist",
+      "--playlist-end", "5000", "--no-warnings", "--quiet",
+      "https://www.youtube.com/@" + CHANNEL_HANDLE + "/shorts",
+    ],
+    { encoding: "utf8", timeout: 90000, maxBuffer: 12 * 1024 * 1024 },
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error((result.stderr || result.stdout || "Public Shorts list could not be read.").slice(0, 1200));
+  }
+  const data = JSON.parse(result.stdout);
+  const ids = new Set();
+  for (const entry of data.entries || []) {
+    const id = String(entry.id || videoIdFromUrl(entry.url || entry.webpage_url) || "");
+    if (id) ids.add(id);
+  }
+  return ids;
+}
+
 async function fetchChannelVideoIds(token, playlistId) {
   const ids = new Set();
   let pageToken = "";
@@ -216,15 +239,24 @@ function createReport({ channel, markers, results, apply }) {
 }
 
 async function main() {
-  const token = await refreshAccessToken();
-  const channel = await fetchTargetChannel(token);
-  const channelIds = await fetchChannelVideoIds(token, channel.uploadsPlaylist);
   const markerSet = await readMarkers();
+  let token = "";
+  let channel;
+  let channelIds;
+  if (APPLY) {
+    token = await refreshAccessToken();
+    channel = await fetchTargetChannel(token);
+    channelIds = await fetchChannelVideoIds(token, channel.uploadsPlaylist);
+    console.log("Verified target channel @" + CHANNEL_HANDLE + " (" + channel.id + ").");
+  } else {
+    channelIds = fetchPublicShortsIds();
+    channel = { id: "public-listing", title: "VI RUSH (public Shorts listing)" };
+    console.log("Dry run: public @"+CHANNEL_HANDLE+" Shorts list contains "+channelIds.size+" entries; no OAuth access or video edits.");
+  }
   const results = [];
   let plannedUpdates = 0;
 
-  console.log("Verified target channel @" + CHANNEL_HANDLE + " (" + channel.id + ").");
-  console.log("Unique factory markers: " + markerSet.markers.length + "; channel uploads: " + channelIds.size + ".");
+  console.log("Unique factory markers: " + markerSet.markers.length + "; channel IDs: " + channelIds.size + ".");
 
   for (const marker of markerSet.markers) {
     const base = {
@@ -259,6 +291,13 @@ async function main() {
       }
       base.proposedTitle = metadata.title;
 
+      plannedUpdates += 1;
+      if (!APPLY) {
+        base.currentTitle = marker.markerTitle;
+        results.push({ ...base, status: "candidate", reason: "Public video and Twitch source metadata passed quality checks; dry run only." });
+        continue;
+      }
+
       const current = await ytApi(token, "videos", { part: "snippet", id: marker.videoId });
       const video = current.items?.[0];
       if (!video) {
@@ -285,10 +324,7 @@ async function main() {
         continue;
       }
 
-      plannedUpdates += 1;
-      if (!APPLY) {
-        results.push({ ...base, status: "candidate", reason: "Quality passed; dry run only." });
-      } else if (plannedUpdates > MAX_UPDATES) {
+      if (plannedUpdates > MAX_UPDATES) {
         results.push({ ...base, status: "skipped_batch_limit", reason: "The per-run update limit is " + MAX_UPDATES + "." });
       } else {
         await ytApi(token, "videos", { part: "snippet" }, {
