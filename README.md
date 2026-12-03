@@ -71,7 +71,7 @@ The Worker runs **once daily at 04:00 UTC (07:00 Europe/Istanbul)**, after the C
 - `OPENAI_API_KEY` (used only where the configured editorial/visual review actually calls it)
 - Optional Instagram Reels: `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_USER_ID`, and repository variable `META_GRAPH_VERSION`
 
-The current YouTube refresh-token test confirmed `youtube.upload`. That scope is sufficient for new video uploads and `thumbnails.set`; a missing `youtube.readonly` scope must not disable the new video's cover. Without read scope, the uploader waits 120 seconds before setting the cover; read scope enables exact processing-status polling. `youtube.force-ssl` and `yt-analytics.readonly` are optional for existing-video metadata edits and Analytics API reports and are not required for the new-video publishing flow.
+The YouTube publisher requires `youtube.upload`; this remains sufficient for new video uploads and `thumbnails.set`, and Analytics changes do not modify the upload flow. The Analytics workflow separately requires both `youtube.readonly` and `yt-analytics.readonly` for its report queries. The workflow verifies the actual granted scopes, checks which channel the OAuth account represents where the Data API is available, and saves a readable Markdown report as a GitHub Actions artifact even when the run fails. Without read scope, the uploader waits 120 seconds before setting the cover; read scope enables exact processing-status polling. `youtube.force-ssl` is optional for existing-video metadata edits and is not required for new-video publishing.
 
 ## Optional social destinations
 
