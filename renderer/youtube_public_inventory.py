@@ -188,7 +188,11 @@ def fetch_public_tabs() -> tuple[dict[str, list[dict]], dict[str, str]]:
                 ]
             except Exception as exc:
                 entries[tab] = []
-                errors[tab] = str(exc)[:1200]
+                message = str(exc)[:1200]
+                if tab == "Videos" and "does not have a videos tab" in message.lower():
+                    # Shorts-only channels may not expose a separate Videos tab.
+                    continue
+                errors[tab] = message
     return entries, errors
 
 
