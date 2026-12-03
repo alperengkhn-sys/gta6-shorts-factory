@@ -15,6 +15,7 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 TOKEN_INFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 REPORT_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
 CHANNEL_URL = "https://www.googleapis.com/youtube/v3/channels"
+PLAYLIST_ITEMS_URL = "https://www.googleapis.com/youtube/v3/playlistItems"
 REQUIRED_SCOPES = {
     "https://www.googleapis.com/auth/youtube.readonly",
     "https://www.googleapis.com/auth/yt-analytics.readonly",
@@ -89,7 +90,7 @@ def query_report(access_token: str, params: dict[str, str]) -> dict:
 
 def fetch_authorized_channels(access_token: str) -> list[dict]:
     """Read all channels available to this OAuth account for a target-channel check."""
-    query = urllib.parse.urlencode({"part": "id,snippet", "mine": "true", "maxResults": "50"})
+    query = urllib.parse.urlencode({"part": "id,snippet,contentDetails", "mine": "true", "maxResults": "50"})
     payload = request_json(
         CHANNEL_URL + "?" + query,
         headers={"Authorization": "Bearer " + access_token},
@@ -101,8 +102,51 @@ def fetch_authorized_channels(access_token: str) -> list[dict]:
             "id": str(item.get("id") or ""),
             "title": str(snippet.get("title") or ""),
             "custom_url": str(snippet.get("customUrl") or ""),
+            "uploads_playlist": str(
+                (item.get("contentDetails") or {}).get("relatedPlaylists", {}).get("uploads") or ""
+            ),
         })
     return channels
+
+
+def fetch_channel_uploads(access_token: str, playlist_id: str) -> dict[str, dict[str, str]]:
+    """Enumerate the authorized channel's own uploads playlist, following every page."""
+    if not playlist_id:
+        raise RuntimeError("The target channel did not return its uploads playlist ID.")
+    found: dict[str, dict[str, str]] = {}
+    page_token = ""
+    page_count = 0
+    while True:
+        params = {"part": "snippet", "playlistId": playlist_id, "maxResults": "50"}
+        if page_token:
+            params["pageToken"] = page_token
+        payload = request_json(
+            PLAYLIST_ITEMS_URL + "?" + urllib.parse.urlencode(params),
+            headers={"Authorization": "Bearer " + access_token},
+        )
+        for item in payload.get("items") or []:
+            snippet = item.get("snippet") or {}
+            resource = snippet.get("resourceId") or {}
+            video_id = str(resource.get("videoId") or "")
+            if video_id:
+                found[video_id] = {
+                    "title": str(snippet.get("title") or video_id),
+                    "published_at": str(snippet.get("publishedAt") or ""),
+                }
+        page_token = str(payload.get("nextPageToken") or "")
+        page_count += 1
+        if not page_token:
+            break
+        if page_count >= 200:
+            raise RuntimeError(
+                "The target channel uploads playlist exceeded 10,000 items; pagination stopped safely."
+            )
+    return found
+
+
+def published_marker_file_count(marker_dir: Path | None = None) -> int:
+    root = marker_dir or Path(".github/published-clips")
+    return len(list(root.glob("*.json"))) if root.exists() else 0
 
 
 def as_number(value) -> float:
@@ -299,6 +343,22 @@ def main() -> int:
         return 1
 
     channel = target_channel
+    try:
+        channel_uploads = fetch_channel_uploads(token, channel.get("uploads_playlist", ""))
+    except Exception as exc:
+        append_summary(build_error_report(exc, start_date=start_date, end_date=end_date))
+        return 1
+
+    channel_video_ids = set(channel_uploads)
+    matched_ids = [video_id for video_id in shorts if video_id in channel_video_ids]
+    marker_ids_missing_from_channel = [video_id for video_id in shorts if video_id not in channel_video_ids]
+    channel_uploads_without_marker = {
+        video_id: details for video_id, details in channel_uploads.items()
+        if video_id not in shorts
+    }
+    matched_shorts = {video_id: shorts[video_id] for video_id in matched_ids}
+    marker_file_count = published_marker_file_count()
+
     lifetime_common = {
         "ids": "channel==MINE",
         "startDate": PER_VIDEO_START_DATE,
@@ -313,7 +373,7 @@ def main() -> int:
     }
 
     try:
-        video_params = build_video_report_params(lifetime_common, list(shorts))
+        video_params = build_video_report_params(lifetime_common, matched_ids)
         video_report = query_report(token, video_params) if video_params else {
             "columnHeaders": [], "rows": []
         }
@@ -321,7 +381,12 @@ def main() -> int:
         append_summary(build_error_report(exc, start_date=PER_VIDEO_START_DATE, end_date=end_date))
         return 1
 
-    video_rows, no_data_rows = make_video_rows(shorts, video_report)
+    video_rows, no_data_rows = make_video_rows(matched_shorts, video_report)
+    for video_id in marker_ids_missing_from_channel:
+        video_rows.append([
+            shorts[video_id], video_id, "—", "—", "—", "—", "—", "—", "—",
+            "—", "—", "—", "Marker not found in target channel uploads",
+        ])
     top_report_count = len(video_report.get("rows", []) or [])
 
     daily_error = ""
@@ -363,20 +428,18 @@ def main() -> int:
         )
 
     status_note = (
-        f"Published markers checked: **{len(shorts)}**. "
-        f"Per-video rows returned by YouTube: **{top_report_count}**. "
-        f"Markers with no per-video row: **{no_data_rows}**."
+        f"**Target channel uploads playlist items:** {len(channel_uploads)}. "
+        f"**Factory marker files:** {marker_file_count}. "
+        f"**Unique marker video IDs:** {len(shorts)}. "
+        f"**Marker IDs found in target channel:** {len(matched_ids)}. "
+        f"**Marker IDs absent from target channel:** {len(marker_ids_missing_from_channel)}. "
+        f"**Analytics video rows returned:** {top_report_count}. "
+        f"**Matched videos without an Analytics row:** {no_data_rows}."
     )
-    if not shorts:
-        status_note += (
-            " No published video marker files were found in this repository checkout, "
-            "so the per-video list is empty."
-        )
     if no_data_rows:
         status_note += (
-            " A missing report row is shown as an em dash, not as zero views. "
-            "It can mean no reportable activity, a video outside this authorized channel, "
-            "or a video not yet present in the report data."
+            " A missing Analytics row is shown as an em dash, not as zero views; "
+            "it can indicate no reportable activity or a video not yet included in the report."
         )
 
     report = (
@@ -398,7 +461,19 @@ def main() -> int:
             "**Daily report error:**\n\n    " + daily_error.replace("\n", "\n    ") + "\n\n"
             if daily_error else ""
         )
-        + "**Important:** Per-video metrics are lifetime totals through the latest complete UTC day; daily activity covers the latest 28 days. A zero in a returned row is a measured zero for that metric. "
+        + "\\n\\n## Channel uploads without a factory marker\\n\\n"
+        + markdown_table(
+            ["Channel upload title", "Video ID", "Published at"],
+            [
+                [details["title"], video_id, details["published_at"]]
+                for video_id, details in sorted(
+                    channel_uploads_without_marker.items(),
+                    key=lambda item: item[1].get("published_at", ""),
+                    reverse=True,
+                )
+            ],
+        )
+        + "\\n\\n**Important:** The uploads-playlist count is read directly from the authorized YouTube channel; it is not inferred from GitHub files. Per-video metrics are lifetime totals through the latest complete UTC day; daily activity covers the latest 28 days. A zero in a returned row is a measured zero for that metric. "
           "A missing row is not treated as zero. This Analytics API report does not expose "
           "Shorts Feed impressions or viewed-versus-swiped-away; those are shown separately "
           "in YouTube Studio."
