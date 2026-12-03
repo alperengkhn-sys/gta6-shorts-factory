@@ -22,7 +22,7 @@ class VoiceoverUtilityTests(unittest.TestCase):
 
     def test_caption_wrap_limits_lines_and_preserves_words(self):
         caption = wrap_caption("This is a longer GTA six commentary caption for the viewer")
-        self.assertLessEqual(len(caption.split("\\N")), 2)
+        self.assertLessEqual(len(caption.splitlines()), 2)
         self.assertIn("commentary", caption)
 
     def test_srt_uses_millisecond_timestamps(self):
