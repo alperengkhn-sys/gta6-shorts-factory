@@ -59,6 +59,18 @@ test("uses a source title with GTA 6 only once and preserves creator spelling", 
   assert.ok(metadata.tags.includes("GTA 6 relationships"));
 });
 
+test("normalizes all-caps Twitch titles into readable title case", () => {
+  const metadata = buildYouTubeMetadata({
+    originalTitle: "I STOLE THEIR LAMBO AND TOLD THEM TO BUY ANOTHER ONE",
+    creatorName: "Streamer",
+  });
+  assert.equal(metadata.qualityPass, true);
+  assert.equal(
+    metadata.title,
+    "I Stole Their Lambo and Told Them to Buy Another One | GTA 6",
+  );
+});
+
 test("preserves GTA, VI and creator capitalization in generated titles", () => {
   const gta = buildYouTubeMetadata({
     originalTitle: "kai plays gta 6 first",
