@@ -107,7 +107,7 @@ jobs:
           narration = str(task.get("voiceover_text", "")).strip()
           if not narration:
               import re
-              match = re.search(r"(?s)ORIGINAL VOICEOVER DRAFT:\\s*(.*?)\\s*\\n\\nCAPTION TEXT DRAFT:", str(task.get("package_text", "")))
+              match = re.search(r"(?s)ORIGINAL VOICEOVER DRAFT:\s*(.*?)\s*\n\nCAPTION TEXT DRAFT:", str(task.get("package_text", "")))
               narration = match.group(1).strip() if match else ""
           print("voiceover_text<<GTA6_VOICEOVER_EOF")
           print(narration)
