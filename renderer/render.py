@@ -897,7 +897,9 @@ def main():
     print(json.dumps({"ok":True,"output":str(out),"duration":check["format"]["duration"],
                       "width":1080,"height":1920,"video":"h264","audio":"aac",
                       "original_audio_preserved":has_source_audio,
-                      "ai_voiceover":True,"burned_in_captions":True,"original_soundtrack":True,
+                      "ai_voiceover":bool(analysis.get("ai_voiceover_added",False)),
+                      "burned_in_captions":bool(analysis.get("generated_subtitles_added",False)),
+                      "original_soundtrack":bool(analysis.get("soundtrack_added",False)),
                       "analysis":analysis,"cover":str(cover_path),
                       "captions":str(out.parent/"short-captions.srt"),"branding_overlays":len(assets)}))
 
