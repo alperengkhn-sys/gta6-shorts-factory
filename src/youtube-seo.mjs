@@ -142,7 +142,7 @@ export function buildYouTubeMetadata({
       qualityReason: nonEnglishTitle
         ? "Source title is not English; untranslated source metadata is blocked."
         : highRiskTopic
-          ? "Source title indicates spoiler, leak, film/TV/music-video or cutscene risk."
+          ? "Source title indicates spoiler, leak, adult/NSFW, film/TV/music-video or cutscene risk."
           : "Source title is too short or generic to support an accurate, specific title.",
     };
   }
