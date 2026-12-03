@@ -66,6 +66,10 @@ on:
         description: Full editorial TXT package
         required: false
         type: string
+      voiceover_text:
+        description: Original English narration to synthesize locally with Kokoro neural TTS
+        required: false
+        type: string
       max_source_seconds:
         description: Creator-authorized maximum seconds of source footage
         required: true
@@ -100,6 +104,14 @@ jobs:
           print("package_text<<GTA6_TASK_EOF")
           print(str(task.get("package_text", "")))
           print("GTA6_TASK_EOF")
+          narration = str(task.get("voiceover_text", "")).strip()
+          if not narration:
+              import re
+              match = re.search(r"(?s)ORIGINAL VOICEOVER DRAFT:\\s*(.*?)\\s*\\n\\nCAPTION TEXT DRAFT:", str(task.get("package_text", "")))
+              narration = match.group(1).strip() if match else ""
+          print("voiceover_text<<GTA6_VOICEOVER_EOF")
+          print(narration)
+          print("GTA6_VOICEOVER_EOF")
           PY
       - name: Verify signed Twitch source attestation
         if: steps.task.outputs.noop != 'true' && steps.task.outputs.test_quality_rejection != 'true'
@@ -177,7 +189,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-dejavu-core
           python -m pip install --upgrade pip
-          pip install yt-dlp pillow opencv-python-headless==4.10.0.84 numpy==1.26.4
+          pip install yt-dlp pillow opencv-python-headless==4.11.0.86 numpy==2.0.2 kokoro-onnx==0.6.1 soundfile==0.13.1
+      - name: Restore cached Kokoro neural voice model
+        if: steps.task.outputs.noop != 'true' && steps.task.outputs.test_quality_rejection != 'true'
+        uses: actions/cache@v4
+        with:
+          path: renderer/models
+          key: vi-rush-kokoro-v1-int8-${{ runner.os }}-ae315a79-bca610b8
+      - name: Download and verify Kokoro neural voice model assets
+        if: steps.task.outputs.noop != 'true' && steps.task.outputs.test_quality_rejection != 'true'
+        run: |
+          python - <<'PY'
+          from renderer.voiceover import ensure_kokoro_assets
+          model, voices = ensure_kokoro_assets("renderer/models")
+          print("Verified neural TTS model:", model, model.stat().st_size)
+          print("Verified voice pack:", voices, voices.stat().st_size)
+          PY
       - name: Prepare transparent channel overlays
         if: steps.task.outputs.noop != 'true' && steps.task.outputs.test_quality_rejection != 'true'
         run: python renderer/prepare_branding.py
@@ -190,6 +217,7 @@ jobs:
           SHORT_TITLE: ${{ inputs.title || steps.task.outputs.title }}
           PACKAGE_TEXT: ${{ inputs.package_text || steps.task.outputs.package_text }}
           HOOK_TEXT: ${{ inputs.hook_text || steps.task.outputs.hook_text }}
+          VOICEOVER_TEXT: ${{ inputs.voiceover_text || steps.task.outputs.voiceover_text }}
           MAX_SOURCE_SECONDS: ${{ inputs.max_source_seconds || steps.task.outputs.max_source_seconds || '175' }}
           OFFLINE_MIN_SCORE: "68"
           TEST_QUALITY_REJECTION: ${{ steps.task.outputs.test_quality_rejection }}
@@ -204,6 +232,7 @@ jobs:
               --download-url "$DOWNLOAD_URL" \
               --title "$SHORT_TITLE" \
               --hook-text "$HOOK_TEXT" \
+              --narration-text "$VOICEOVER_TEXT" \
               --max-source-seconds "$MAX_SOURCE_SECONDS" \
               --output short.mp4 2>&1 | tee render.log
             RENDER_EXIT=${PIPESTATUS[0]}
@@ -293,6 +322,7 @@ jobs:
           Path(f"GTA6-Short-{number}.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
           Path(f"GTA6-Short-{number}.mp4").write_bytes(Path("short.mp4").read_bytes())
           Path(f"GTA6-Short-{number}-cover.jpg").write_bytes(Path("short-cover.jpg").read_bytes())
+          Path(f"GTA6-Short-{number}-captions.srt").write_bytes(Path("short-captions.srt").read_bytes())
           PY
       - name: Build combined ZIP package
         if: steps.task.outputs.noop != 'true' && steps.render.outputs.rejected != 'true'
@@ -303,7 +333,7 @@ jobs:
           import os, zipfile
           from pathlib import Path
           number = os.environ["RUN_NUMBER"]
-          files = [Path(f"GTA6-Short-{number}.mp4"), Path(f"GTA6-Short-{number}.txt"), Path(f"GTA6-Short-{number}-cover.jpg"), Path("render-analysis.json")]
+          files = [Path(f"GTA6-Short-{number}.mp4"), Path(f"GTA6-Short-{number}.txt"), Path(f"GTA6-Short-{number}-cover.jpg"), Path(f"GTA6-Short-{number}-captions.srt"), Path("render-analysis.json")]
           with zipfile.ZipFile(f"GTA6-Short-{number}-PACKAGE.zip", "w", zipfile.ZIP_DEFLATED) as archive:
               for path in files:
                   if not path.is_file():
@@ -328,8 +358,9 @@ jobs:
           MP4="GTA6-Short-${RUN_NUMBER}.mp4"
           TXT="GTA6-Short-${RUN_NUMBER}.txt"
           COVER="GTA6-Short-${RUN_NUMBER}-cover.jpg"
+          CAPTIONS="GTA6-Short-${RUN_NUMBER}-captions.srt"
           ZIP="GTA6-Short-${RUN_NUMBER}-PACKAGE.zip"
-          gh release create "$TAG" "$MP4" "$TXT" "$COVER" "$ZIP" --title "GTA6 Short #${RUN_NUMBER}" --notes "Rendered GTA VI Short delivery: MP4, editorial TXT, cover JPG and combined ZIP package." || gh release upload "$TAG" "$MP4" "$TXT" "$COVER" "$ZIP" --clobber
+          gh release create "$TAG" "$MP4" "$TXT" "$COVER" "$CAPTIONS" "$ZIP" --title "GTA6 Short #${RUN_NUMBER}" --notes "Rendered GTA VI Short delivery: MP4 with AI narration, original soundtrack and burned-in captions; plus editorial TXT, cover JPG, SRT captions and combined ZIP package." || gh release upload "$TAG" "$MP4" "$TXT" "$COVER" "$CAPTIONS" "$ZIP" --clobber
           BASE="https://github.com/${REPOSITORY}/releases/download/${TAG}"
           echo "mp4_url=${BASE}/${MP4}" >> "$GITHUB_OUTPUT"
           echo "package_url=${BASE}/${ZIP}" >> "$GITHUB_OUTPUT"
@@ -343,6 +374,7 @@ jobs:
             GTA6-Short-*.mp4
             GTA6-Short-*.txt
             GTA6-Short-*-cover.jpg
+            GTA6-Short-*-captions.srt
             GTA6-Short-*-PACKAGE.zip
             render-analysis.json
           if-no-files-found: error
