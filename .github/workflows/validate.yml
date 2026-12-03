@@ -152,7 +152,7 @@ jobs:
           test -s render-analysis.json
           test -s short-cover.jpg
           test -f short-captions.srt
-          python -c "import json; a=json.load(open('render-analysis.json')); assert a['audio']['present'] is True and a['usable_for_shorts'] is True and a['ai_voiceover_added'] is False and a['generated_subtitles_added'] is False and a['soundtrack_added'] is False and a['soundtrack']['added'] is False and 'without added voice or background music' in a['audio_editing']"
+          python -c "import json; a=json.load(open('render-analysis.json')); assert a['audio']['present'] is True and a['usable_for_shorts'] is True and a['ai_voiceover_added'] is False and a['generated_subtitles_added'] is False and a['soundtrack_added'] is False and a['soundtrack']['added'] is False and 'no generated voiceover or background music was added' in a['audio_editing']"
           ffmpeg -nostdin -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=720x1280:rate=30 -t 55 -map 0:v:0 -an -c:v libx264 -preset ultrafast -pix_fmt yuv420p silent-fixture.mp4
           python - <<'PY'
           import os, subprocess, sys
