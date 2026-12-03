@@ -1,4 +1,5 @@
 import contextlib
+import json
 import io
 import os
 import unittest
@@ -29,6 +30,59 @@ class YouTubeUploadTests(unittest.TestCase):
         source = open(youtube_upload.__file__, encoding="utf-8").read()
         self.assertIn('privacy = os.environ.get("SHORT_PRIVACY_STATUS", "public")', source)
         self.assertIn('if privacy not in ("public", "private", "unlisted")', source)
+
+
+    def test_target_channel_check_fails_closed_without_read_scope(self):
+        with patch.object(youtube_upload, "request") as request:
+            with self.assertRaisesRegex(RuntimeError, "TARGET_CHANNEL_UNVERIFIED"):
+                youtube_upload.verify_target_channel(
+                    "access-token",
+                    {"https://www.googleapis.com/auth/youtube.upload"},
+                )
+        request.assert_not_called()
+
+    def test_target_channel_check_accepts_only_vi_rush_channel(self):
+        payload = {
+            "items": [{
+                "id": "UC_VIRUSH_CHANNEL_ID",
+                "snippet": {"title": "VI RUSH", "customUrl": "@VIRUSHGTA6"},
+            }]
+        }
+        with patch.object(
+            youtube_upload,
+            "request",
+            return_value=(200, {}, json.dumps(payload).encode("utf-8")),
+        ):
+            channel = youtube_upload.verify_target_channel(
+                "access-token",
+                {
+                    "https://www.googleapis.com/auth/youtube.upload",
+                    "https://www.googleapis.com/auth/youtube.readonly",
+                },
+            )
+        self.assertEqual(channel["id"], "UC_VIRUSH_CHANNEL_ID")
+        self.assertEqual(channel["custom_url"], "VIRUSHGTA6")
+
+    def test_target_channel_check_rejects_other_youtube_account(self):
+        payload = {
+            "items": [{
+                "id": "UC_OTHER_CHANNEL",
+                "snippet": {"title": "Other Channel", "customUrl": "@OtherChannel"},
+            }]
+        }
+        with patch.object(
+            youtube_upload,
+            "request",
+            return_value=(200, {}, json.dumps(payload).encode("utf-8")),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "TARGET_CHANNEL_MISMATCH"):
+                youtube_upload.verify_target_channel(
+                    "access-token",
+                    {
+                        "https://www.googleapis.com/auth/youtube.upload",
+                        "https://www.googleapis.com/auth/youtube.readonly",
+                    },
+                )
 
 
 if __name__ == "__main__":
