@@ -105,6 +105,8 @@ Do not automatically delete, dispute, unlist or re-upload previously published v
 
 Audit existing Shorts in YouTube Studio > Content > Restrictions. Separate Content ID claims from copyright takedowns/strikes, verify each source and audio licence, and compare source duration to the creator's permission. The metadata backfill workflow changes only title, description and tags for a source whose original Twitch metadata passes the quality checks. It does not alter video media, privacy, thumbnail, visibility, restrictions, claims or strikes; it does not delete, unlist, dispute or re-upload videos.
 
+Existing metadata repair prerequisites and the one-time expanded OAuth grant are documented in [VI RUSH YouTube Metadata Backfill](docs/YOUTUBE-METADATA-BACKFILL.md).
+
 The detailed 53-video audit sequence, 10-point pre-publish checklist, 20 title examples, description structure and five Shorts analytics metrics are in [VI RUSH Channel Operations](docs/VI-RUSH-CHANNEL-OPERATIONS.md).
 
 ## Cloud resources
