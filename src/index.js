@@ -113,7 +113,7 @@ function renderQuickClipDownload(){
  let d=null;
  if(quickClipJobId)d=drafts.find(x=>String(x.job_id||"")===String(quickClipJobId));
  if(!d&&quickClipDraftId)d=drafts.find(x=>String(x.id)===String(quickClipDraftId));
- if(!d&&quickClipSourceUrl)d=drafts.find(x=>String(x.source_url||"").replace(/\\/$/,"")===String(quickClipSourceUrl).replace(/\\/$/,""));
+ if(!d&&quickClipSourceUrl)d=drafts.find(x=>String(x.source_url||"").replace(new RegExp("/+$"),"")===String(quickClipSourceUrl).replace(new RegExp("/+$"),""));
  if(!d){box.textContent=quickClipSourceUrl?"Klip alındı. Paket hazırlanıyor; paneli yenile.":"MP4, ZIP ve YouTube bağlantısı burada gösterilecek.";return;}
  const status=String(d.job_status||d.status||"queued_review");
  const mp4=String(d.output_key||""),zip=String(d.package_url||""),yt=String(d.youtube_url||"");
