@@ -1,4 +1,4 @@
-name: Verify YouTube publishing connection
+name: Verify YouTube OAuth scopes for VI RUSH
 on:
   push:
     paths:
@@ -10,7 +10,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Verify YouTube OAuth credentials and upload scope
+      - name: Verify YouTube OAuth credentials and all required scopes
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
@@ -50,9 +50,20 @@ jobs:
           with urllib.request.urlopen(info_req, timeout=30) as response:
               info = json.loads(response.read())
           scopes = set((info.get("scope") or "").split())
-          if "https://www.googleapis.com/auth/youtube.upload" not in scopes:
-              print("YOUTUBE_UPLOAD_SCOPE_MISSING")
+          required_scopes = {
+              "https://www.googleapis.com/auth/youtube.upload",
+              "https://www.googleapis.com/auth/youtube.readonly",
+              "https://www.googleapis.com/auth/youtube.force-ssl",
+              "https://www.googleapis.com/auth/yt-analytics.readonly",
+          }
+          missing_scopes = sorted(required_scopes - scopes)
+          if missing_scopes:
+              print("YOUTUBE_REQUIRED_SCOPES_MISSING=" + ",".join(missing_scopes))
               sys.exit(1)
           print("YOUTUBE_OAUTH_REFRESH=OK")
           print("YOUTUBE_UPLOAD_SCOPE=OK")
+          print("YOUTUBE_VIDEO_READ_SCOPE=OK")
+          print("YOUTUBE_METADATA_WRITE_SCOPE=OK")
+          print("YOUTUBE_ANALYTICS_SCOPE=OK")
+          print("TOKEN_VALUES=REDACTED")
           PY
