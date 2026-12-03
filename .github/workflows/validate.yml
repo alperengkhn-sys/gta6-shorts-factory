@@ -30,7 +30,9 @@ on:
       - '.github/workflows/reconcile-worker-callbacks.yml'
       - '.github/workflows/validate.yml'
       - '.github/workflows/youtube-analytics.yml'
-      - 'renderer/youtube_analytics.py'
+      - 'renderer/youtube_analytics.py renderer/youtube_public_inventory.py tests/test_youtube_public_inventory.py'
+      - 'renderer/youtube_public_inventory.py'
+      - 'tests/test_youtube_public_inventory.py'
       - 'tests/test_youtube_analytics.py tests/test_youtube_upload.py'
   pull_request:
     branches: [main]
