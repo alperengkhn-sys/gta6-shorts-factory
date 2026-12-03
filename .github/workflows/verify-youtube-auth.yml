@@ -65,5 +65,38 @@ jobs:
           print("YOUTUBE_VIDEO_READ_SCOPE=OK")
           print("YOUTUBE_METADATA_WRITE_SCOPE=OK")
           print("YOUTUBE_ANALYTICS_SCOPE=OK")
+
+          # Confirm that this grant selects the requested VI RUSH YouTube channel.
+          channels_url = "https://www.googleapis.com/youtube/v3/channels?part=id,snippet&mine=true&maxResults=50"
+          channels_req = urllib.request.Request(
+              channels_url,
+              headers={"Authorization": "Bearer " + access_token},
+          )
+          try:
+              with urllib.request.urlopen(channels_req, timeout=30) as response:
+                  channels_payload = json.loads(response.read())
+          except urllib.error.HTTPError as exc:
+              detail = exc.read().decode("utf-8", "replace")[:800]
+              print("YOUTUBE_CHANNEL_CHECK_FAILED=" + detail)
+              sys.exit(1)
+
+          channels = channels_payload.get("items") or []
+          target = None
+          observed = []
+          for channel in channels:
+              snippet = channel.get("snippet") or {}
+              handle = str(snippet.get("customUrl") or "").strip().lstrip("@").lower()
+              title = str(snippet.get("title") or "").strip()
+              observed.append("@" + handle if handle else title or "unnamed-channel")
+              if handle == "virushgta6":
+                  target = channel
+          if not target:
+              print("YOUTUBE_TARGET_CHANNEL_MISMATCH")
+              print("EXPECTED_CHANNEL=@VIRUSHGTA6")
+              print("AUTHORIZED_CHANNELS=" + ",".join(observed))
+              sys.exit(1)
+
+          print("YOUTUBE_TARGET_CHANNEL=@VIRUSHGTA6")
+          print("YOUTUBE_TARGET_CHANNEL_ID=" + str(target.get("id") or "unavailable"))
           print("TOKEN_VALUES=REDACTED")
           PY
