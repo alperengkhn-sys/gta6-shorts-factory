@@ -1,6 +1,11 @@
 name: VI RUSH Existing Shorts Metadata Backfill
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'renderer/youtube_metadata_backfill.mjs'
+      - '.github/workflows/youtube-metadata-backfill.yml'
   workflow_dispatch:
     inputs:
       apply_changes:
@@ -34,8 +39,8 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          APPLY_CHANGES: ${{ inputs.apply_changes }}
-          MAX_UPDATES: "90"
+          APPLY_CHANGES: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_changes == true }}
+          MAX_UPDATES: "100"
         run: node renderer/youtube_metadata_backfill.mjs
       - name: Save metadata backfill report
         if: always()
