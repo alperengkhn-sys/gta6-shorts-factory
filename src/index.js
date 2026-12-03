@@ -913,7 +913,16 @@ if(topic.length>=5&&!genericTopic){
 if(title.length<40)title=(title+" | GTA 6 Shorts").slice(0,60);
  title=buildYouTubeMetadata({originalTitle,creatorName:source.creator_name,sourceUrl:source.source_url,angle}).title;
 const captionText=captions.join("\n"),script="SHORTS EDITORIAL PRODUCTION PACKAGE · 3.8\n\nSOURCE: "+(source.source_url||"")+"\nCREATOR: "+(source.creator_name||"Unknown")+"\nORIGINAL CLIP TITLE: "+originalTitle+"\nEDITORIAL ANGLE: "+angle+"\n\nPROPOSED TITLE:\n"+title+"\n\nHOOK / OPENING:\n"+hook+"\n\nAUDIO TREATMENT:\nOriginal creator audio is preserved by default. No generated background music or AI narration is added unless explicit commentary is supplied.\n\nVOICEOVER: Disabled by default; original clip audio only.\n\nCAPTION TEXT DRAFT:\n"+captionText+"\n\nENDING QUESTION:\n"+question+"\n\n9:16 EDITING PLAN:\n1. Use a sharp early gameplay frame for a 0.30-second branded opening.\n2. Start the selected gameplay immediately after the short cover transition.\n3. Keep the main gameplay subject inside the central safe area.\n4. Do not make factual claims that are not supported by the clip itself.\n5. Use only creator-authorized footage and stay within the recorded source-use time limit.\n6. Remove dead time without changing the meaning of the clip.\n7. Keep the final frame clean and readable.\n\nEDITORIAL NOTE:\nThis draft uses source-title signals only. The rendered footage is separately checked for face-cam overlays, blur and duplicate visual content.\n\nPRODUCTION STATUS:\nThis package can enter rendering only after creator permission and game-footage rights are recorded.";return{title,script};}
-function extractNarration(script){const source=String(script||"");if(!/VOICEOVER POLICY:\\s*EXPLICIT OPT-IN/i.test(source))return "";const m=source.match(/ORIGINAL VOICEOVER DRAFT:\\s*([\\s\\S]*?)\\n\\nCAPTION TEXT DRAFT:/);return m?m[1].trim():"";}
+function extractNarration(script){
+ const source=String(script||"");
+ if(!source.includes("VOICEOVER POLICY: EXPLICIT OPT-IN"))return "";
+ const marker="ORIGINAL VOICEOVER DRAFT:";
+ const stop="CAPTION TEXT DRAFT:";
+ const start=source.indexOf(marker);
+ const end=source.indexOf(stop,start+marker.length);
+ if(start<0||end<=start)return "";
+ return source.slice(start+marker.length,end).trim();
+}
 async function dispatchRender(db,env,draftId,evidenceReference,authorizationConfirmation,batchId=null){
  if(env.AUTO_PUBLISH_ENABLED!=="true")return {error:"Automatic public publishing is disabled by Worker configuration. The channel owner previously authorized automatic public uploads; enable AUTO_PUBLISH_ENABLED only with the required source-rights checks intact."};
  if(!env.GITHUB_TOKEN)return {error:"Cloudflare Worker'da GITHUB_TOKEN secret eksik. GitHub Actions workflow_dispatch yetkili token eklenmeli."};
