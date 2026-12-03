@@ -27,6 +27,68 @@ def request(url, data=None, headers=None, method=None):
         raise RuntimeError(f"HTTP {e.code}: {detail}") from e
 
 
+EXPECTED_CHANNEL_HANDLE = "VIRUSHGTA6"
+
+
+def verify_target_channel(access_token, granted_scopes):
+    """Fail closed unless the OAuth account is demonstrably the VI RUSH channel."""
+    scopes = set(granted_scopes or ())
+    if "https://www.googleapis.com/auth/youtube.readonly" not in scopes and "https://www.googleapis.com/auth/youtube" not in scopes:
+        raise RuntimeError(
+            "TARGET_CHANNEL_UNVERIFIED: refusing to upload because the OAuth grant "
+            "does not include youtube.readonly. Verify the authorized channel as "
+            "@VIRUSHGTA6 before any further public upload."
+        )
+
+    query = urllib.parse.urlencode({
+        "part": "id,snippet",
+        "mine": "true",
+        "maxResults": "50",
+    })
+    _, _, raw = request(
+        "https://www.googleapis.com/youtube/v3/channels?" + query,
+        headers={"Authorization": "Bearer " + access_token},
+        method="GET",
+    )
+    items = json.loads(raw).get("items", [])
+    channels = []
+    for item in items:
+        snippet = item.get("snippet") or {}
+        custom_url = str(snippet.get("customUrl") or "").lstrip("@")
+        channels.append({
+            "id": str(item.get("id") or ""),
+            "title": str(snippet.get("title") or ""),
+            "custom_url": custom_url,
+        })
+
+    target = next(
+        (item for item in channels
+         if item["custom_url"].lower() == EXPECTED_CHANNEL_HANDLE.lower()),
+        None,
+    )
+    if not target:
+        actual = ", ".join(
+            "@" + item["custom_url"] + " (" + item["id"] + ")"
+            for item in channels
+        ) or "Google returned no channel for this OAuth account"
+        raise RuntimeError(
+            "TARGET_CHANNEL_MISMATCH: expected @"
+            + EXPECTED_CHANNEL_HANDLE
+            + "; authorized account returned: "
+            + actual
+            + ". No video was uploaded."
+        )
+
+    print(
+        "YOUTUBE_TARGET_CHANNEL_VERIFIED: @"
+        + target["custom_url"]
+        + " channel_id="
+        + target["id"],
+        flush=True,
+    )
+    return target
+
+
 def upload_custom_thumbnail(video_id, cover, access_token, granted_scopes):
     """Set the 9:16 Shorts cover after YouTube has finished processing the upload."""
     scopes = set(granted_scopes or ())
@@ -171,6 +233,15 @@ def main():
     token_info = json.loads(token_raw)
     access_token = token_info["access_token"]
     granted_scopes = set(str(token_info.get("scope", "")).split())
+    if not granted_scopes:
+        tokeninfo_url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({
+            "access_token": access_token
+        })
+        _, _, info_raw = request(tokeninfo_url, method="GET")
+        granted_scopes = set(str(json.loads(info_raw).get("scope", "")).split())
+    if "https://www.googleapis.com/auth/youtube.upload" not in granted_scopes:
+        raise RuntimeError("OAuth grant is missing the youtube.upload scope.")
+    verify_target_channel(access_token, granted_scopes)
 
     title = os.environ.get("SHORT_TITLE", "GTA 6 Short").strip()[:100]
     description = os.environ.get(
