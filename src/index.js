@@ -12,14 +12,14 @@ import {
   batchCompletionStatus
 } from "./render-batch-policy.mjs";
 
-const VERSION = "GTA6-FACTORY-7.7-CLIP-SPECIFIC-SEO";
+const VERSION = "GTA6-FACTORY-7.8-ORIGINAL-AUDIO-AUTO-STATUS";
 // Production is started only by the once-daily Worker cron.
 const MIN_AUTOMATIC_PUBLISHES_PER_CYCLE = MIN_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_RENDERS_PER_CYCLE = MAX_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_ATTEMPTS_PER_CYCLE = MAX_BATCH_ATTEMPTS;
 
 const HTML = String.raw`<!doctype html>
-<title>GTA6 Shorts Factory 7.7</title>
+<title>GTA6 Shorts Factory 7.8</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b0d12;color:#e8eaf0;font:14px Arial}main{max-width:1150px;margin:30px auto;padding:0 16px}h1{font-size:27px}h2{font-size:18px;margin-top:25px}.panel{background:#141923;border:1px solid #293243;border-radius:12px;padding:18px;margin:14px 0}.muted{color:#9299a8}button{background:#8b5cf6;color:white;border:0;padding:11px 15px;border-radius:7px;cursor:pointer;margin:4px;font-weight:bold}.secondary{background:#30394a}input{background:#0d1119;border:1px solid #343d4d;color:white;padding:11px;border-radius:7px;width:100%;margin:7px 0}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.stat{background:#0e131d;padding:15px;border-radius:9px}.stat strong{display:block;font-size:26px;margin-top:8px}.notice{background:#202b3a;padding:12px;border-radius:8px;margin-top:12px;white-space:pre-wrap}.hidden{display:none}.status-ok{color:#86efac;font-weight:bold}.status-warn{color:#facc15;font-weight:bold}.status-bad{color:#f87171;font-weight:bold}.mini{font-size:12px;color:#9aa3b2}.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid #293140;vertical-align:top}th{color:#aeb8ca}textarea{width:100%;min-height:300px;background:#0d1119;color:white;border:1px solid #343d4d;padding:10px;border-radius:7px;line-height:1.5}a{color:#b69aff}.detail-box{background:#0e131d;border:1px solid #30394a;border-radius:9px;padding:15px;margin-top:12px}.detail-box h3{margin-top:0}.view-button{background:#30394a}.button-link{display:inline-block;background:#166534;color:white;text-decoration:none;padding:8px 11px;border-radius:7px;font-weight:600;font-size:13px}.draft-select{width:18px;height:18px;accent-color:#8b5cf6}
 </style></head><body><main>
@@ -103,7 +103,7 @@ const HTML = String.raw`<!doctype html>
 <section class="panel" id="detailPanel"><h2>Üretim paketi detayları</h2><div id="detail" class="muted">Bir pakette Görüntüle seç.</div></section>
 </div></main>
 <script>
-const $=id=>document.getElementById(id);let currentData=null,quickClipDraftId=null,quickClipJobId=null,quickClipSourceUrl="";
+const $=id=>document.getElementById(id);let currentData=null,quickClipDraftId=null,quickClipJobId=null,quickClipSourceUrl="",quickClipPollTimer=null,quickClipPollBusy=false;
 async function api(path,body){const options={method:body?"POST":"GET",headers:{"Content-Type":"application/json"}};if(body)options.body=JSON.stringify(body);const response=await fetch(path,options);let data;try{data=await response.json()}catch{throw new Error("Sunucudan geçersiz yanıt geldi.")}if(!response.ok)throw new Error(data.error||"İşlem başarısız");return data;}
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function showMsg(t){$("msg").textContent=t;$("msg").classList.remove("hidden");}
@@ -124,6 +124,29 @@ function renderQuickClipDownload(){
  }else{
   box.innerHTML="<b>MP4 hazırlanıyor.</b><p>Durum: "+esc(status)+"</p><span class=\"mini\">Tamamlandığında indirme bağlantıları burada görünecek.</span>";
  }
+}
+function startQuickClipPolling(){
+ if(quickClipPollTimer)return;
+ quickClipPollTimer=setInterval(async()=>{
+  if(document.hidden||quickClipPollBusy||$("app").classList.contains("hidden"))return;
+  quickClipPollBusy=true;
+  try{
+   currentData=await api("/api/data");
+   if(!quickClipDraftId){
+    const drafts=currentData.drafts||[];
+    const selected=drafts.find(x=>String(x.job_status||"")==="processing")||drafts.find(x=>x.output_key||x.package_url);
+    if(selected){quickClipDraftId=selected.id;quickClipSourceUrl=selected.source_url||"";}
+   }
+   renderQuickClipDownload();
+   const stillRunning=(currentData.drafts||[]).some(x=>String(x.job_status||"")==="processing");
+   if(!stillRunning){
+    clearInterval(quickClipPollTimer);quickClipPollTimer=null;
+    await refresh();
+   }
+  }catch(error){
+   // Keep polling through transient API/network errors; the panel keeps its last known status.
+  }finally{quickClipPollBusy=false;}
+ },15000);
 }
 function showDraft(id){const drafts=currentData&&Array.isArray(currentData.drafts)?currentData.drafts:[];const d=drafts.find(x=>String(x.id)===String(id));if(!d){$("detail").innerHTML="<div class='status-bad'>Paket bulunamadı. Paneli yenileyip tekrar dene.</div>";$("detailPanel").scrollIntoView({behavior:"smooth",block:"start"});return;}
 $("detail").innerHTML="<div class='detail-box'><h3>"+esc(d.title||"Başlıksız paket")+"</h3><p><b>Yayıncı:</b> "+esc(d.creator_name||"Bilinmiyor")+"</p><p><b>Durum:</b> "+esc(d.status||"-")+"</p><p><b>Paket ID:</b> <span class='mini'>"+esc(d.id)+"</span></p><h3>Üretim metni</h3><textarea id='draftScript' readonly></textarea><p><a target='_blank' rel='noopener' href='"+esc(d.source_url||"#")+"'>Kaynak klibi aç</a></p><button type='button' id='copyDraft' class='secondary'>Metni kopyala</button><button type='button' id='renderDraft'>MP4 üret</button><p class='mini'>Render: <b>"+esc(d.job_status||d.status||"queued_review")+"</b></p>"+(d.output_key?"<p><a target='_blank' rel='noopener' href='"+esc(d.output_key)+"'>MP4 DOSYASINI İNDİR</a></p>":"")+(d.package_url?"<p><a target='_blank' rel='noopener' href='"+esc(d.package_url)+"'>TÜM DOSYALARI ZIP İNDİR</a></p>":"")+"<p class='mini'>YouTube: <b>"+esc(d.youtube_status||"not_run")+"</b></p>"+(d.youtube_url?"<p><a target='_blank' rel='noopener' href='"+esc(d.youtube_url)+"'>YouTube videosunu aç (public)</a></p>":"")+"<p id='renderResult' class='mini'></p></div>";$("draftScript").value=d.script||"Bu pakette henüz metin bulunmuyor.";
@@ -168,7 +191,14 @@ const twitchBox=$("twitchAccountStatus");
  if(twitchBox){
   twitchBox.innerHTML="<b class='status-ok'>HERKESE AÇIK KLİP TARAMASI AKTİF</b><p>Editör hesabı gerekmez. Resmî MP4 yoksa public Twitch clip page indirmesi denenir.</p>";
  }
- currentData=await api("/api/data");renderQuickClipDownload();await loadPermissions();await loadLicenses();const s=currentData.sources||[],d=currentData.drafts||[];$("sources").textContent=s.length;$("drafts").textContent=d.length;$("queued").textContent=d.filter(x=>x.status==="queued_review").length;$("published").textContent=d.filter(x=>x.youtube_status==="published_public"&&x.youtube_url).length;
+ currentData=await api("/api/data");
+ if(!quickClipDraftId){
+  const drafts=currentData.drafts||[];
+  const selected=drafts.find(x=>String(x.job_status||"")==="processing")||drafts.find(x=>x.output_key||x.package_url);
+  if(selected){quickClipDraftId=selected.id;quickClipJobId=selected.job_id||null;quickClipSourceUrl=selected.source_url||"";}
+ }
+ if((currentData.drafts||[]).some(x=>String(x.job_status||"")==="processing"))startQuickClipPolling();
+ renderQuickClipDownload();await loadPermissions();await loadLicenses();const s=currentData.sources||[],d=currentData.drafts||[];$("sources").textContent=s.length;$("drafts").textContent=d.length;$("queued").textContent=d.filter(x=>x.status==="queued_review").length;$("published").textContent=d.filter(x=>x.youtube_status==="published_public"&&x.youtube_url).length;
 $("sourceRows").innerHTML=s.map(x=>"<tr><td><b>"+esc(x.creator_name)+"</b><br>"+esc(x.title)+(x.relevance_status==="relevant"?"<br><span class='status-ok'>GTA VI kategorisi doğrulandı</span>":"")+"</td><td>"+esc(x.score==null?"-":x.score)+"/100</td><td>"+(x.media_analyzed_at?("Kalite "+esc(x.media_quality_score==null?"-":x.media_quality_score)+"/100<br>"+esc(x.source_width)+"×"+esc(x.source_height)+" · "+esc(x.source_fps)+" FPS<br>"+(x.source_has_audio?"Ses var":"Ses yok")+" · Sessizlik "+esc(Math.round(Number(x.silence_ratio||0)*100))+"%<br>Sahne geçişi: "+esc(x.scene_change_count==null?"-":x.scene_change_count)+" · Ortalama ses: "+esc(x.mean_volume_db==null?"-":x.mean_volume_db+" dB")):"Render analizi bekleniyor")+"</td><td>"+esc(x.relevance_status)+"</td><td><a target='_blank' rel='noopener' href='"+esc(x.source_url)+"'>Klibi aç</a></td></tr>").join("");
 $("draftRows").innerHTML=d.map(x=>{const st=String(x.job_status||x.status||"queued_review"),ready=st==="ready"&&!!x.output_key,busy=st==="processing";return "<tr><td><input type='checkbox' class='draft-select' value='"+esc(x.id)+"' "+(ready||busy?"":"checked")+" aria-label='Kaynağı seç'></td><td>"+esc(x.creator_name||"Bilinmiyor")+"</td><td>"+esc(x.title)+"</td><td>"+esc(st)+(x.youtube_status?"<br><span class='mini'>YouTube: "+esc(x.youtube_status)+"</span>":"")+(x.thumbnail_status?"<br><span class='mini'>Kapak: "+esc(x.thumbnail_status)+"</span>":"")+(x.instagram_status&&x.instagram_status!=="not_configured"?"<br><span class='mini'>Instagram: "+esc(x.instagram_status)+(x.instagram_url?" · <a target='_blank' rel='noopener' href='"+esc(x.instagram_url)+"'>aç</a>":"")+"</span>":"")+(x.tiktok_status&&x.tiktok_status!=="not_configured"?"<br><span class='mini'>TikTok: "+esc(x.tiktok_status)+" (taslak)</span>":"")+"</td><td><button type='button' class='view-button' data-view='"+esc(x.id)+"'>Görüntüle</button> <button type='button' data-render='"+esc(x.id)+"' "+(ready||busy?"disabled":"")+">"+(ready?"ÜRETİLDİ":busy?"İŞLENİYOR":"MP4 ÜRET")+"</button> "+(ready?(String(x.output_key||"").toLowerCase().endsWith(".mp4")?"<a class='button-link' target='_blank' rel='noopener' href='"+esc(x.output_key)+"'>MP4 İNDİR</a> "+(x.package_url?"<a class='button-link' target='_blank' rel='noopener' href='"+esc(x.package_url)+"'>PAKET ZIP</a>":""):"<a class='button-link' target='_blank' rel='noopener' href='"+esc(x.package_url||x.output_key)+"'>PAKET ZIP İNDİR</a>"):"")+"</td></tr>"}).join("");if(!d.length)$("draftRows").innerHTML="<tr><td colspan='5'>Henüz üretim paketi yok. Önce GTA VI keşfini ve paket oluşturmayı çalıştır.</td></tr>";}catch(e){showMsg(e.message);}}
 $("draftRows").addEventListener("click",async e=>{const view=e.target.closest("button[data-view]");if(view){e.preventDefault();e.stopPropagation();showDraft(view.getAttribute("data-view"));return;}const render=e.target.closest("button[data-render]");if(render){const id=render.getAttribute("data-render");render.disabled=true;render.textContent="BAŞLATILIYOR...";try{const r=await api("/api/render/dispatch",{draft_id:id});showMsg(r.already_exists?r.message:"MP4 üretimi başlatıldı. İş: "+r.job_id);await refresh()}catch(err){showMsg(err.message);render.disabled=false;render.textContent="MP4 ÜRET"}}});$("selectAllDrafts").onclick=()=>document.querySelectorAll("#draftRows .draft-select").forEach(x=>x.checked=true);$("clearDraftSelection").onclick=()=>document.querySelectorAll("#draftRows .draft-select").forEach(x=>x.checked=false);$("renderSelectedDrafts").onclick=async()=>{const ids=[...document.querySelectorAll("#draftRows .draft-select:checked")].map(x=>x.value),box=$("bulkRenderStatus"),btn=$("renderSelectedDrafts");if(!ids.length){showMsg("Önce üretilecek kaynakları seç.");return;}btn.disabled=true;box.classList.remove("hidden");let ok=0,failed=0;for(let i=0;i<ids.length;i++){box.textContent="Toplu üretim: "+(i+1)+"/"+ids.length+" hazırlanıyor...";try{const r=await api("/api/render/dispatch",{draft_id:ids[i]});if(r.already_exists&&r.status==="ready")ok++;else if(r.already_exists)ok++;else ok++;}catch(err){failed++;}}box.textContent="Toplu işlem tamamlandı. Başlatılan: "+ok+" · Başlatılamayan: "+failed+". Durum ve indirme bağlantıları aşağıdaki satırlarda gösteriliyor.";btn.disabled=false;await refresh();};
@@ -882,8 +912,8 @@ if(topic.length>=5&&!genericTopic){
 }
 if(title.length<40)title=(title+" | GTA 6 Shorts").slice(0,60);
  title=buildYouTubeMetadata({originalTitle,creatorName:source.creator_name,sourceUrl:source.source_url,angle}).title;
-const captionText=captions.join("\n"),script="SHORTS EDITORIAL PRODUCTION PACKAGE · 3.7\n\nSOURCE: "+(source.source_url||"")+"\nCREATOR: "+(source.creator_name||"Unknown")+"\nORIGINAL CLIP TITLE: "+originalTitle+"\nEDITORIAL ANGLE: "+angle+"\n\nPROPOSED TITLE:\n"+title+"\n\nHOOK / OPENING:\n"+hook+"\n\nAUDIO TREATMENT:\nOriginal creator audio is preserved by default. No generated background music or AI narration is added unless explicit commentary is supplied.\n\nVOICEOVER: Disabled by default; original clip audio only.\n\nCAPTION TEXT DRAFT:\n"+captionText+"\n\nENDING QUESTION:\n"+question+"\n\n9:16 EDITING PLAN:\n1. Use a sharp early gameplay frame for a 0.30-second branded opening.\n2. Start the selected gameplay immediately after the short cover transition.\n3. Keep the main gameplay subject inside the central safe area.\n4. Do not make factual claims that are not supported by the clip itself.\n5. Use only creator-authorized footage and stay within the recorded source-use time limit.\n6. Remove dead time without changing the meaning of the clip.\n7. Keep the final frame clean and readable.\n\nEDITORIAL NOTE:\nThis draft uses source-title signals only. The rendered footage is separately checked for face-cam overlays, blur and duplicate visual content.\n\nPRODUCTION STATUS:\nThis package can enter rendering only after creator permission and game-footage rights are recorded.";return{title,script};}
-function extractNarration(script){const m=String(script||"").match(/ORIGINAL VOICEOVER DRAFT:\s*([\s\S]*?)\n\nCAPTION TEXT DRAFT:/);return m?m[1].trim():"";}
+const captionText=captions.join("\n"),script="SHORTS EDITORIAL PRODUCTION PACKAGE · 3.8\n\nSOURCE: "+(source.source_url||"")+"\nCREATOR: "+(source.creator_name||"Unknown")+"\nORIGINAL CLIP TITLE: "+originalTitle+"\nEDITORIAL ANGLE: "+angle+"\n\nPROPOSED TITLE:\n"+title+"\n\nHOOK / OPENING:\n"+hook+"\n\nAUDIO TREATMENT:\nOriginal creator audio is preserved by default. No generated background music or AI narration is added unless explicit commentary is supplied.\n\nVOICEOVER: Disabled by default; original clip audio only.\n\nCAPTION TEXT DRAFT:\n"+captionText+"\n\nENDING QUESTION:\n"+question+"\n\n9:16 EDITING PLAN:\n1. Use a sharp early gameplay frame for a 0.30-second branded opening.\n2. Start the selected gameplay immediately after the short cover transition.\n3. Keep the main gameplay subject inside the central safe area.\n4. Do not make factual claims that are not supported by the clip itself.\n5. Use only creator-authorized footage and stay within the recorded source-use time limit.\n6. Remove dead time without changing the meaning of the clip.\n7. Keep the final frame clean and readable.\n\nEDITORIAL NOTE:\nThis draft uses source-title signals only. The rendered footage is separately checked for face-cam overlays, blur and duplicate visual content.\n\nPRODUCTION STATUS:\nThis package can enter rendering only after creator permission and game-footage rights are recorded.";return{title,script};}
+function extractNarration(script){const source=String(script||"");if(!/VOICEOVER POLICY:\\s*EXPLICIT OPT-IN/i.test(source))return "";const m=source.match(/ORIGINAL VOICEOVER DRAFT:\\s*([\\s\\S]*?)\\n\\nCAPTION TEXT DRAFT:/);return m?m[1].trim():"";}
 async function dispatchRender(db,env,draftId,evidenceReference,authorizationConfirmation,batchId=null){
  if(env.AUTO_PUBLISH_ENABLED!=="true")return {error:"Automatic public publishing is disabled by Worker configuration. The channel owner previously authorized automatic public uploads; enable AUTO_PUBLISH_ENABLED only with the required source-rights checks intact."};
  if(!env.GITHUB_TOKEN)return {error:"Cloudflare Worker'da GITHUB_TOKEN secret eksik. GitHub Actions workflow_dispatch yetkili token eklenmeli."};
