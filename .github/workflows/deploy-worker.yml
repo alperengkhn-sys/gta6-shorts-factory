@@ -33,7 +33,7 @@ jobs:
           npx --yes wrangler@4.45.0 deploy
       - name: Verify deployed Worker build
         env:
-          EXPECTED_WORKER_VERSION: GTA6-FACTORY-7.7-CLIP-SPECIFIC-SEO
+          EXPECTED_WORKER_VERSION: GTA6-FACTORY-7.8-ORIGINAL-AUDIO-AUTO-STATUS
           RENDER_WEBHOOK_SECRET: ${{ secrets.RENDER_WEBHOOK_SECRET }}
         run: |
           if [ -z "$RENDER_WEBHOOK_SECRET" ]; then
