@@ -31,7 +31,7 @@ EXPECTED_CHANNEL_HANDLE = "VIRUSHGTA6"
 
 
 def verify_target_channel(access_token, granted_scopes):
-    """Fail closed unless the OAuth account is demonstrably the VI RUSH channel."""
+    """Verify the OAuth account when read scope is granted; defer when it is upload-only."""
     scopes = set(granted_scopes or ())
     if "https://www.googleapis.com/auth/youtube.readonly" not in scopes and "https://www.googleapis.com/auth/youtube" not in scopes:
         # The existing upload-only grant can still publish. Do not break the daily
