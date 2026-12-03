@@ -9,13 +9,16 @@ const NON_ENGLISH_TITLE_MARKERS = new Set([
   "le", "les", "des", "du", "et", "dans", "avec", "pour", "une", "sur", "pas", "qui", "voiture", "voitures", "poursuite", "incroyable", "joueur",
   "il", "lo", "gli", "di", "della", "che", "per", "nel", "nella", "inseguimento", "macchina", "macchine", "giocatore", "incredibile",
   "ve", "bir", "bu", "şu", "için", "cok", "çok", "gibi", "oyuncu", "araba", "polis", "kaza", "inanilmaz", "inanılmaz", "komik", "kovalamaca",
+  "isso", "loucura", "foi", "essa", "aqui", "deja", "déjà", "est", "accro", "lanzamiento", "oficial", "extensible",
+  "ohne", "kein", "keine", "keinen", "verprügelt", "verpruegelt", "maximaler", "qualität", "qualitat",
 ]);
 
 const NON_ENGLISH_STRONG_MARKERS = new Set([
   "persecucion", "persecución", "policia", "policía", "policial", "increible", "increíble", "gracioso",
   "perseguicao", "perseguição", "carro", "incrivel", "incrível", "verfolgungsjagd", "polizei",
   "unglaublich", "poursuite", "voiture", "incrediblement", "inseguimento", "giocatore",
-  "kovalamaca", "inanilmaz", "inanılmaz",
+  "kovalamaca", "inanilmaz", "inanılmaz", "isso", "loucura", "foi", "essa", "aqui", "accro",
+  "lanzamiento", "extensible", "ohne", "kein", "verprügelt", "verpruegelt", "maximaler", "qualität", "qualitat",
 ]);
 
 const HIGH_RISK_TOPIC_PATTERNS = [
@@ -23,6 +26,8 @@ const HIGH_RISK_TOPIC_PATTERNS = [
   /leak(?:ed)?|pre[- ]release|early access footage/i,
   /full movie|movie scene|tv show|television show|silent movie|music video/i,
   /cutscene compilation|isolated cutscene|cinematic compilation|game trailer/i,
+  /\bnsfw\b|not safe for work|\bnude\b|\bnaked\b|\bporn\b|\bpegging\b|\bsex(?:ual)?\b|\bbricked up\b|\bstepbro\b|\bslut\b|\bstripper\b|\bgone wild\b|\bass\b/i,
+  /\bclipped with\b|twitch-tools\.panda-core/i,
 ];
 
 const TOPIC_RULES = [
@@ -106,13 +111,22 @@ export function buildYouTubeMetadata({
   const topicWords = topic.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
   const highRiskTopic = HIGH_RISK_TOPIC_PATTERNS.some((pattern) => pattern.test(topic));
   const nonEnglishTitle = !isEnglishTitle(topic);
+  const normalizedTopic = topic.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
   const genericTopic = new Set([
     "gta", "gta 6", "gta vi", "grand theft auto", "grand theft auto vi",
     "gameplay", "gta gameplay", "gta 6 gameplay", "gta vi gameplay",
     "clip", "highlight", "moment", "stream", "stream clip", "gameplay clip",
     "gaming clip", "gta 6 gameplay clip", "gta vi gameplay clip",
     "fight", "shootout", "pd shootout", "best mission", "w",
-  ]).has(topic.toLowerCase())
+    "his reaction", "slight scratch", "dont snitch", "they did it",
+    "learning things", "the internet", "xqc camera roll", "camera roll",
+    "review so far", "got caught", "marlon gets cracked", "they did it",
+    "matching tattoes", "matching tattoos", "mikkaa attenborough",
+    "first robbery speed", "bro omega sus", "cooked them", "joe meets mandy",
+    "highlight part", "automated twitch highlight",
+  ]).has(normalizedTopic)
+    || /^(?:[a-z0-9_]+\s*-\s*)?highlight\s+[a-f0-9]{4,}(?:\s+part\s+\d+)?$/i.test(topic)
+    || /^(?:[a-z0-9_]+\s+)?(?:highlight|stream clip)(?:\s+part\s+\d+)?$/i.test(topic)
 
   const usefulTopic = topic.length >= 10 && topicWords.length >= 2
     && !genericTopic && !highRiskTopic && !nonEnglishTitle;
