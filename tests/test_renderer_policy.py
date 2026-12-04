@@ -23,6 +23,21 @@ class RendererPolicyTests(unittest.TestCase):
         graph, _ = render.video_filter(45, [], subtitle_path="captions.srt")
         self.assertIn("subtitles=", graph)
 
+    def test_opening_hook_font_size_fits_long_text(self):
+        short = render.fit_hook_font_size("Police chase")
+        long = render.fit_hook_font_size("A police chase through Vice City ends in a spectacular crash")
+        self.assertGreater(short, long)
+        self.assertGreaterEqual(long, 30)
+        self.assertLessEqual(long, 58)
+
+    def test_cover_title_wraps_instead_of_extending_past_the_frame(self):
+        title = "Police Chase Ends in a Huge Crash on Vice City Streets | GTA 6"
+        lines = render.wrap_cover_lines(title, max_chars=24, max_lines=3)
+        self.assertLessEqual(len(lines), 3)
+        self.assertTrue(all(len(line) <= 24 for line in lines))
+        self.assertIn("Police", " ".join(lines))
+        self.assertIn("GTA", " ".join(lines))
+
     def test_low_visual_activity_is_rejected(self):
         metrics = {
             "scene_change_count": 2, "silence_ratio": 0.1, "mean_volume_db": -20,
