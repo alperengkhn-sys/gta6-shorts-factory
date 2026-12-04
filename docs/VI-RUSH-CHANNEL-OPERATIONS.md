@@ -11,17 +11,17 @@ The channel owner has approved automatic public publishing. The account `Yugi2x`
 Her Twitch kaynağı aşağıdaki sırayla kontrol edilir:
 
 1. Twitch klibinin gerçekten GTA VI kategorisinde olduğu doğrulanır.
-2. Yayıncı kimliği üzerinden YouTube'da yeniden kullanım izni kaydı aranır.
-3. İzin belgesindeki veya yazılı mesajdaki azami kaynak görüntüsü süresi kontrol edilir. Render, bu saniyeyi aşamaz.
-4. Yayıncı sesi ve klipteki müzik/diğer sesler için ayrı hak kanıtı aranır.
-5. GTA VI görüntüsünün yayın hakkı ayrıca değerlendirilir.
-6. Son 9:16 kadrajda kalıcı yayıncı face-cam, ağır bulanıklık ve teknik bozukluk taranır.
-7. Görüntü karelerinden içerik parmak izi çıkarılır. Önceden yayımlanmış aynı görüntüyle yeterince benzer ve aynı sırada eşleşirse aday reddedilir.
-8. Yalnızca bu kapıları geçen klip 9:16 MP4'e dönüştürülür ve YouTube'a gönderilir.
+2. Yayıncı Partner değilse, takipçi toplamı 100.000 veya altındaysa ve canlı izleyici toplamı 750 veya altındaysa aday olarak tutulur.
+3. Son 7 günlük, en fazla 15.000 görüntülenmeli kliplerden yayıncı başına en fazla 2 adet seçilir.
+4. Kaynak klibin süresi, oyun kategorisi ve yayıncı kimliği tekrar doğrulanır.
+5. Son 9:16 kadrajda kalıcı yayıncı face-cam, ağır bulanıklık ve teknik bozukluk taranır.
+6. Görüntü karelerinden içerik parmak izi çıkarılır. Önceden yayımlanmış aynı görüntüyle yeterince benzer ve aynı sırada eşleşirse aday reddedilir.
+7. Başlık, açıklama, altyazı, watermark ve kapak hazırlanır.
+8. Otomatik kontrolleri geçen klip 9:16 MP4'e dönüştürülür ve YouTube'a public gönderilir.
 
 Yayıncıdan alınan izin, Rockstar/Take-Two'nun oyun görüntüsü haklarını veya videodaki üçüncü taraf müziğin lisansını otomatik olarak vermez. Twitch'in indirme/paylaşma özelliği de tek başına YouTube ve ticari kullanım için bir lisans sayılmaz.
 
-Rockstar'ın kamuya açık fan politikası genel olarak yalnızca non-commercial kullanımı kapsar. Videodan para kazanılan veya içeriğin bir ürün/hizmet tanıtımında kullanıldığı bir kanal için bu genel politika yeterli kabul edilmemelidir; yazılı yayıncı/lisans izni gerekir. Hak durumu belirsiz klipler yayımlanmaz. Resmî politika: https://support.rockstargames.com/articles/7bNaeoMFTV0iUDGhStTXvz/policy-on-posting-copyrighted-rockstar-games-material
+Rockstar'ın kamuya açık fan politikası genel olarak yalnızca non-commercial kullanımı kapsar. Videodan para kazanılan veya içeriğin bir ürün/hizmet tanıtımında kullanıldığı bir kanal için bu genel politika yeterli kabul edilmemelidir; yazılı yayıncı/lisans izni gerekir. Otomasyon, klip için ayrı yayıncı formu veya manuel onay istemez; kamuya açık kliplerin yeniden yayınlanması yine de üçüncü taraf hak iddiası/takedown riski taşıyabilir. Resmî politika: https://support.rockstargames.com/articles/7bNaeoMFTV0iUDGhStTXvz/policy-on-posting-copyrighted-rockstar-games-material
 
 ## 2. Görüntü ve kapak standardı
 
@@ -111,13 +111,12 @@ Content ID claim videoyu engelleyebilir, para kazanmayı hak sahibine yönlendir
 - https://support.google.com/youtube/answer/2814000
 - https://support.google.com/youtube/answer/15424877
 
-## 6. Yayın öncesi 10 maddelik kontrol listesi
+## 6. Otomatik yayın öncesi kalite kontrol listesi
 
 - [ ] GTA VI kategorisi Twitch verisiyle doğrulandı.
-- [ ] Yayıncı kimliği ve YouTube yeniden kullanım izni kanıtı kayıtlı.
-- [ ] Rockstar/Take-Two oyun görüntüsü hak dayanağı kontrol edildi.
-- [ ] Yayıncı sesi ve tüm müzik/arka plan sesleri için ayrı hak kaydı var.
-- [ ] Kaynak görüntüsü süresi kayıtlı izin sınırını aşmıyor.
+- [ ] Yayıncı Partner değil; takipçi sayısı doğrulanmış ve 100.000 veya altında.
+- [ ] Canlı izleyici sayısı 750 veya altında; klip son 7 günde oluşturulmuş.
+- [ ] Klip süresi 25–80 saniyelik odaklı kesite uygun.
 - [ ] Kalıcı yayıncı face-cam veya istenmeyen insan kamera katmanı bulunmuyor.
 - [ ] Oyun görüntüsü net; ağır blur veya decode sorunu yok.
 - [ ] Görsel parmak izi geçmiş yayınlarla karşılaştırıldı; aynı klip daha önce yayımlanmamış.
