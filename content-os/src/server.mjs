@@ -421,6 +421,7 @@ async function route(req, res) {
     settings.max_duration_seconds = Math.max(20,Math.min(90,Number(settings.max_duration_seconds ?? 60) || 60));
     settings.schedule_interval_minutes = scheduleCheck.intervalMinutes;
     if (settings.auto_render) {
+      requireFeature(license,"video_render");
       const unattested = connCheck.rows.filter(row => {
         const attestation = row.config?.rights_attestation || {};
         return attestation.confirmed !== true || String(attestation.evidence || "").trim().length < 4;
