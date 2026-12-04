@@ -110,27 +110,46 @@ async function discoverConnector(job) {
     id: connector.id, type: connector.type, config: connector.config
   }, credentials);
   let inserted = 0;
+  const attestation = connector.config?.rights_attestation || {};
+  const rightsEvidence = String(attestation.evidence || "").trim();
+  const sourceRightsCleared = attestation.confirmed === true && rightsEvidence.length >= 4;
   for (const item of items) {
-    if (!item.sourceUrl) continue;
-    const externalId = String(item.externalId || item.sourceUrl).slice(0, 500);
+    if (!item.sourceUrl && !item.mediaUrl) continue;
+    const externalId = String(item.externalId || item.sourceUrl || item.mediaUrl).slice(0, 500);
     const provider = String(item.provider || connector.type).slice(0, 40);
     const itemId = randomUUID();
+    const rightsStatus = sourceRightsCleared ? "cleared" : "pending";
     const result = await pool.query(`
-      INSERT INTO content_items(id,workspace_id,connector_id,external_id,provider,title,description,source_url,media_url,creator_name,published_at,duration_seconds,rights_status,metadata)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending',$13::jsonb)
+      INSERT INTO content_items(
+        id,workspace_id,connector_id,external_id,provider,title,description,source_url,media_url,creator_name,
+        published_at,duration_seconds,rights_status,rights_evidence,rights_confirmed_by,rights_confirmed_at,metadata
+      )
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb)
       ON CONFLICT(workspace_id,provider,external_id) DO NOTHING
       RETURNING id
     `, [
       itemId, connector.workspace_id, connector.id, externalId, provider,
-      item.title || "Untitled source", item.description || "", item.sourceUrl || item.mediaUrl,
+      item.title || "Untitled source", item.description || "", item.sourceUrl || item.mediaUrl || "",
       item.mediaUrl || "", item.creatorName || "", item.publishedAt || null,
-      item.durationSeconds || null, JSON.stringify(item.metadata || {})
+      item.durationSeconds || null, rightsStatus,
+      sourceRightsCleared ? rightsEvidence : null,
+      sourceRightsCleared ? "source_owner_attestation" : null,
+      sourceRightsCleared ? new Date() : null,
+      JSON.stringify({ ...(item.metadata || {}), sourceRightsAttested:sourceRightsCleared, rightsEvidenceRef:sourceRightsCleared?rightsEvidence:null })
     ]);
     if (result.rowCount) {
       inserted += 1;
-      const jobId = randomUUID();
-      await pool.query("INSERT INTO jobs(id,workspace_id,content_item_id,type,status,stage) VALUES($1,$2,$3,$4,$5,$6)", [jobId, connector.workspace_id, itemId, "analyze_item", "queued", "analyzing"]);
-      await analysisQueue.add("analyze_item", { jobId, workspaceId:connector.workspace_id, itemId }, { jobId, attempts:2, removeOnComplete:500, removeOnFail:1000 });
+      const queued = await createWorkerJob({
+        workspaceId:connector.workspace_id,
+        pipelineId:job.pipelineId || null,
+        itemId,
+        type:"analyze_item",
+        stage:"analyzing",
+        licensePlan:job.licensePlan
+      });
+      if (!queued.queued) {
+        await pool.query("UPDATE content_items SET status='discovered',updated_at=NOW() WHERE id=$1",[itemId]);
+      }
     }
   }
   await pool.query("UPDATE connectors SET status='connected',last_sync_at=NOW(),last_error=NULL WHERE id=$1", [connector.id]);
