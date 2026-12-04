@@ -123,9 +123,11 @@ function requireFeature(license, feature) {
 }
 
 async function countRows(table, workspaceId) {
-  const allowed = new Set(["connectors", "brands", "pipelines", "destinations"]);
+  const allowed = new Set(["workspaces", "connectors", "brands", "pipelines", "destinations"]);
   if (!allowed.has(table)) throw new Error("Invalid limit resource.");
-  const result = await pool.query("SELECT COUNT(*)::int AS n FROM " + table + " WHERE workspace_id=$1", [workspaceId]);
+  const result = table === "workspaces"
+    ? await pool.query("SELECT COUNT(*)::int AS n FROM workspaces WHERE status=$1", ["active"])
+    : await pool.query("SELECT COUNT(*)::int AS n FROM " + table + " WHERE workspace_id=$1", [workspaceId]);
   return Number(result.rows[0]?.n || 0);
 }
 
