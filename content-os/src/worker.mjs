@@ -3,7 +3,7 @@ import Redis from "ioredis";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdir, readdir, stat, readFile } from "node:fs/promises";
+import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { createReadStream } from "node:fs";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
@@ -13,7 +13,7 @@ import { discoverWithConnector } from "./connectors/runner.mjs";
 import { scoreContent, buildPlatformVariant } from "./pipeline/engine.mjs";
 import { reviewMetadata } from "./ai/reviewer.mjs";
 import { publishToPlatform } from "./publishing/index.mjs";
-import { parseSilenceIntervals, chooseActiveSegment } from "./media/segment-selector.mjs";
+import { parseSilenceIntervals, chooseActiveSegment } from "./media/segment-selector.mjs";\nimport { transcribeAudioFile, buildKaraokeAss } from "./media/captions.mjs";
 
 const execFileAsync = promisify(execFile);
 const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
@@ -147,6 +147,22 @@ async function renderItem(job) {
     }
     segment = chooseActiveSegment(sourceDuration, parseSilenceIntervals(silenceLog), { targetDuration:55, minDuration:20, maxDuration:60 });
   }
+  let captionStatus = "disabled";
+  let captionsPath = "";
+  if (String(process.env.CAPTIONS_ENABLED || "false").toLowerCase() === "true") {
+    await updateJob(job.id, { stage:"transcribing", progress:25 });
+    const audioPath = join(workdir,"caption-audio.mp3");
+    await execFileAsync("ffmpeg", ["-y","-ss",String(segment.startSeconds),"-i",sourcePath,"-t",String(segment.durationSeconds),"-vn","-ac","1","-ar","16000","-b:a","64k",audioPath], { timeout:120000, maxBuffer:2*1024*1024 });
+    const transcript = await transcribeAudioFile(audioPath,{
+      apiKey:process.env.TRANSCRIPTION_API_KEY,
+      baseUrl:process.env.TRANSCRIPTION_BASE_URL || "https://api.openai.com/v1",
+      model:process.env.TRANSCRIPTION_MODEL || "whisper-1"
+    });
+    const ass = buildKaraokeAss(transcript,{durationSeconds:segment.durationSeconds});
+    captionsPath = join(workdir,"captions.ass");
+    await writeFile(captionsPath,ass,{encoding:"utf8",mode:0o600});
+    captionStatus = Array.isArray(transcript.words) && transcript.words.length ? "word_timed" : "segment_timed";
+  }
   const renderedPath = join(workdir, "vertical.mp4");
   let watermarkPath = "";
   if (job.brandId) {
@@ -158,15 +174,16 @@ async function renderItem(job) {
       watermarkPath = candidate;
     }
   }
-  await updateJob(job.id, { stage: "rendering", progress: 35 });
+  await updateJob(job.id, { stage: "rendering", progress: captionsPath ? 45 : 35 });
+  const subtitleFilter = captionsPath ? ",subtitles='" + captionsPath.replace(/\\/g,"/").replace(/:/g,"\\:") + "'" : "";
   const ffmpegArgs = ["-y","-ss",String(segment.startSeconds),"-i",sourcePath];
   if (watermarkPath) {
     ffmpegArgs.push("-i",watermarkPath,"-t",String(segment.durationSeconds),"-filter_complex",
-      "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1[base];[1:v]scale=220:-1,format=rgba,colorchannelmixer=aa=0.88[mark];[base][mark]overlay=W-w-32:H-h-32[vout]",
+      "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1[base];[1:v]scale=220:-1,format=rgba,colorchannelmixer=aa=0.88[mark];[base][mark]overlay=W-w-32:H-h-32[watermarked];[watermarked]subtitles=\u0027" + captionsPath.replace(/\\/g,"/").replace(/:/g,"\\:") + "\u0027[vout]",
       "-map","[vout]","-map","0:a?");
   } else {
     ffmpegArgs.push("-t",String(segment.durationSeconds),"-vf",
-      "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1",
+      "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1" + subtitleFilter,
       "-map","0:v:0","-map","0:a?");
   }
   ffmpegArgs.push("-c:v","libx264","-preset","medium","-crf","21","-pix_fmt","yuv420p","-r","30",
@@ -184,10 +201,10 @@ async function renderItem(job) {
   const publicUrl = process.env.S3_PUBLIC_BASE_URL.replace(/\/$/, "") + "/" + key;
   await pool.query(
     "INSERT INTO media_assets(id,content_item_id,asset_type,storage_key,public_url,mime_type,size_bytes,metadata) VALUES($1,$2,'vertical_mp4',$3,$4,'video/mp4',$5,$6::jsonb)",
-    [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ width:1080,height:1920,videoCodec:"h264",audioCodec:"aac",rightsEvidence:item.rights_evidence,local_file_path:renderedPath,segment,brandId:job.brandId||null,watermarkApplied:Boolean(watermarkPath) })]
+    [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ width:1080,height:1920,videoCodec:"h264",audioCodec:"aac",rightsEvidence:item.rights_evidence,local_file_path:renderedPath,segment,brandId:job.brandId||null,watermarkApplied:Boolean(watermarkPath),captionStatus })]
   );
   await pool.query("UPDATE content_items SET status='ready',updated_at=NOW() WHERE id=$1", [item.id]);
-  return { publicUrl, sizeBytes: rendered.size, output: renderedPath, segment };
+  return { publicUrl, sizeBytes: rendered.size, output: renderedPath, segment, captionStatus, watermarkApplied:Boolean(watermarkPath) };
 }
 
 async function publishItem(job) {
