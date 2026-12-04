@@ -19,6 +19,7 @@ import { publishToPlatform } from "./publishing/index.mjs";
 import { fetchTikTokPostStatus } from "./publishing/tiktok.mjs";
 import { parseSilenceIntervals, chooseActiveSegment } from "./media/segment-selector.mjs";
 import { transcribeAudioFile, buildKaraokeAss } from "./media/captions.mjs";
+import { validateRenderedProbe } from "./media/quality.mjs";
 import { downloadCustomMedia } from "./media/custom-downloader.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -230,6 +231,11 @@ async function renderItem(job) {
   await execFileAsync("ffmpeg", ffmpegArgs, { timeout: 15 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
   const rendered = await stat(renderedPath);
   if (rendered.size < 100000) throw new Error("Rendered MP4 failed output validation.");
+  const outputProbe = await execFileAsync("ffprobe", [
+    "-v","error","-show_entries","format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,sample_rate",
+    "-of","json",renderedPath
+  ], { timeout:30000, maxBuffer:2*1024*1024 });
+  const renderQuality = validateRenderedProbe(JSON.parse(String(outputProbe.stdout || "{}")));
   await updateJob(job.id, { stage: "uploading_asset", progress: 75 });
   const key = "renders/" + item.workspace_id + "/" + item.id + "/" + job.id + ".mp4";
   await s3.send(new PutObjectCommand({
@@ -240,7 +246,7 @@ async function renderItem(job) {
   const publicUrl = process.env.S3_PUBLIC_BASE_URL.replace(/\/$/, "") + "/" + key;
   await pool.query(
     "INSERT INTO media_assets(id,content_item_id,asset_type,storage_key,public_url,mime_type,size_bytes,metadata) VALUES($1,$2,'vertical_mp4',$3,$4,'video/mp4',$5,$6::jsonb)",
-    [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ width:1080,height:1920,videoCodec:"h264",audioCodec:"aac",rightsEvidence:item.rights_evidence,local_file_path:renderedPath,segment,brandId:job.brandId||null,watermarkApplied:Boolean(watermarkPath),captionStatus })]
+    [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ ...renderQuality,rightsEvidence:item.rights_evidence,local_file_path:renderedPath,segment,brandId:job.brandId||null,watermarkApplied:Boolean(watermarkPath),captionStatus })]
   );
   await pool.query("UPDATE content_items SET status='ready',updated_at=NOW() WHERE id=$1", [item.id]);
   return { publicUrl, sizeBytes: rendered.size, output: renderedPath, segment, captionStatus, watermarkApplied:Boolean(watermarkPath) };
