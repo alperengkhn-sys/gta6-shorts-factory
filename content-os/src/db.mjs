@@ -87,7 +87,7 @@ export async function initDb() {
       metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      UNIQUE (provider, external_id)
+      CONSTRAINT content_items_workspace_provider_external_id_key UNIQUE (workspace_id, provider, external_id)
     );
     CREATE TABLE IF NOT EXISTS jobs (
       id UUID PRIMARY KEY,
@@ -145,6 +145,13 @@ export async function initDb() {
     );
     CREATE INDEX IF NOT EXISTS idx_performance_workspace ON performance_feedback(workspace_id, collected_at DESC);
     CREATE INDEX IF NOT EXISTS idx_performance_item ON performance_feedback(content_item_id, platform, collected_at DESC);
+    ALTER TABLE content_items DROP CONSTRAINT IF EXISTS content_items_provider_external_id_key;
+    DO $
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='content_items_workspace_provider_external_id_key') THEN
+        ALTER TABLE content_items ADD CONSTRAINT content_items_workspace_provider_external_id_key UNIQUE (workspace_id,provider,external_id);
+      END IF;
+    END $;
     CREATE INDEX IF NOT EXISTS idx_content_workspace_created ON content_items(workspace_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_jobs_workspace_created ON jobs(workspace_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, created_at);
