@@ -53,8 +53,10 @@ test("uses a source title with GTA 6 only once and preserves creator spelling", 
     creatorName: "xQc",
   });
   assert.equal(metadata.qualityPass, true);
-  assert.equal(metadata.title, "xQc on GTA 6 Locking Players into a Relationship");
+  assert.equal(metadata.title, "GTA 6 Locking Players into a Relationship");
   assert.ok(metadata.description.includes("Clip creator: xQc."));
+  assert.doesNotMatch(metadata.title, /^xQc\\b/i);
+  assert.equal((metadata.title.match(/GTA 6/g) || []).length, 1);
   assert.ok(metadata.hashtags.includes("#GTA6Story"));
   assert.ok(metadata.tags.includes("GTA 6 relationships"));
 });
