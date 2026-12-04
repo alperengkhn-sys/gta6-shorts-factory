@@ -274,14 +274,33 @@ async function uploadVideo(){
  }catch(e){note("uploadMessage",e.message,true)}
 }
 async function loadItems(){await loadBrands().catch(()=>{});const [items,dest]=await Promise.all([api("/api/v1/items"),api("/api/v1/destinations")]);const choicesFor=itemId=>dest.destinations.map(x=>'<label class="inline small"><input type="checkbox" data-dest-for="'+esc(itemId)+'" data-platform="'+esc(x.platform)+'" value="'+esc(x.id)+'" style="width:auto">'+esc(x.name)+'</label>').join("");$("itemList").innerHTML=items.items.length?items.items.map(x=>'<div class="item"><div class="item-title">'+esc(x.title)+'</div><div class="item-meta">'+esc(x.creatorName)+' · '+esc(x.provider)+' · '+esc(x.status)+' · score '+esc(x.score)+'</div><div class="item-meta">'+esc(x.sourceUrl)+'</div><div class="actions"><span class="pill '+(x.rightsStatus==="cleared"?"good":"bad")+'">'+esc(x.rightsStatus)+'</span>'+ (x.rightsStatus==="cleared"?"":'<button class="secondary" onclick="rightsItem(\''+esc(x.id)+'\')">Record rights evidence</button>')+'<button class="secondary" '+(x.rightsStatus!=="cleared"?"disabled":"")+' onclick="renderItem(\''+esc(x.id)+'\')">Render vertical MP4</button></div><div class="actions">'+choicesFor(x.id)+'<button class="primary" '+(x.rightsStatus!=="cleared"?"disabled":"")+' onclick="publishItem(\''+esc(x.id)+'\')">Publish selected</button></div></div>').join(""):'<div class="empty">No content items found. Sync a connector or import a source you are authorized to use.</div>';}
+async function retryPublication(itemId,destinationId,platform){
+ if(!confirm("Only continue after checking the selected social account and confirming that this video is not already published or still processing. A retry may create a new post."))return;
+ let tiktokOriginalContentConfirmed=false;
+ if(platform==="tiktok"){
+  tiktokOriginalContentConfirmed=confirm("TikTok retry: confirm this is your original content or content explicitly licensed for your TikTok account.");
+  if(!tiktokOriginalContentConfirmed)return;
+ }
+ try{
+  const result=await api("/api/v1/items/"+itemId+"/publications/"+destinationId+"/retry",{
+   method:"POST",
+   body:JSON.stringify({confirmNoExternalPost:true,userConsent:true,tiktokOriginalContentConfirmed})
+  });
+  toast("Explicit retry queued: "+result.jobId);
+  await loadJobs(true);
+ }catch(e){toast(e.message,true)}
+}
 async function loadPublications(){
  const data=await api("/api/v1/publications");
  $("publicationList").innerHTML=data.publications.length?data.publications.map(item=>{
-  const state=item.status==="published"?"good":item.status==="failed"?"bad":"";
+  const state=item.status==="published"?"good":["failed","unknown"].includes(item.status)?"bad":"";
+  const retry=["failed","unknown"].includes(item.status)
+   ?'<button class="secondary" onclick="retryPublication(\''+esc(item.content_item_id)+'\',\''+esc(item.destination_id)+'\',\''+esc(item.platform)+'\')">Retry after account check</button>'
+   :"";
   return '<div class="row"><div><b>'+esc(item.title)+'</b><div class="item-meta">'+esc(item.platform)+' · '+esc(item.external_id||"pending ID")+' · '+esc(item.created_at)+'</div>'+
    (item.public_url?'<div class="item-meta">'+esc(item.public_url)+'</div>':"")+
    (item.error?'<div class="item-meta" style="color:#ffaaaa">'+esc(item.error)+'</div>':"")+
-   '</div><span class="pill '+state+'">'+esc(item.status)+'</span></div>';
+   retry+'</div><span class="pill '+state+'">'+esc(item.status)+'</span></div>';
  }).join(""):'<div class="empty">No publishing records yet.</div>';
 }
 async function loadJobs(quiet=false){const d=await api("/api/v1/jobs");await loadPublications();const html=d.jobs.map(x=>'<div class="row"><div><b>'+esc(x.type)+'</b><div class="item-meta">'+esc(x.id)+' · '+esc(x.stage)+' · '+esc(x.progress)+'%</div>'+(x.error?'<div class="item-meta" style="color:#ffaaaa">'+esc(x.error)+'</div>':'')+'</div><span class="pill '+(x.status==="completed"?"good":x.status==="failed"?"bad":"")+'">'+esc(x.status)+'</span></div>').join("");$("jobList").innerHTML=html||'<div class="empty">No jobs recorded yet.</div>';if($("recentJobs"))$("recentJobs").innerHTML=html||'<div class="empty">No recent jobs yet.</div>';}
