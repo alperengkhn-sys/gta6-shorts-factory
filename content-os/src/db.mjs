@@ -154,7 +154,7 @@ export async function initDb() {
   try {
     await pool.query("ALTER TABLE content_items ADD CONSTRAINT content_items_workspace_provider_external_id_key UNIQUE (workspace_id,provider,external_id)");
   } catch (error) {
-    if (error.code !== "42710") throw error;
+    if (!["42710","42P07"].includes(error.code)) throw error;
   }
   await pool.query(
     "INSERT INTO workspaces(id,name,slug) VALUES($1,$2,$3) ON CONFLICT(slug) DO NOTHING",
