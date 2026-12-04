@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { createWriteStream } from "node:fs";
 import { Transform } from "node:stream";
@@ -84,12 +84,25 @@ async function installationId() {
   if (installIdCache) return installIdCache;
   await mkdir(DATA_DIR, { recursive: true });
   const file = join(DATA_DIR, "installation-id");
-  try { installIdCache = (await readFile(file, "utf8")).trim(); }
+  let persistentId = "";
+  try { persistentId = (await readFile(file, "utf8")).trim(); }
   catch {
-    installIdCache = randomUUID();
-    await writeFile(file, installIdCache + "\n", { mode: 0o600 });
+    persistentId = randomUUID();
+    await writeFile(file, persistentId + "\n", { mode: 0o600 });
   }
-  if (!/^[0-9a-f-]{36}$/i.test(installIdCache)) throw new Error("Persisted installation ID is invalid; preserve the /app/data volume.");
+  if (!/^[0-9a-f-]{36}$/i.test(persistentId)) {
+    throw new Error("Persistent installation ID is invalid; preserve the /app/data volume.");
+  }
+  let hostMachineId = "";
+  try { hostMachineId = (await readFile("/host-machine-id", "utf8")).trim(); }
+  catch {
+    try { hostMachineId = (await readFile("/etc/machine-id", "utf8")).trim(); }
+    catch { throw new Error("Host machine ID is unavailable. Mount /etc/machine-id into /host-machine-id for one-device license binding."); }
+  }
+  if (!/^[0-9a-f-]{16,128}$/i.test(hostMachineId)) throw new Error("Host machine ID is invalid.");
+  installIdCache = createHash("sha256")
+    .update("VI-RUSH-CONTENT-OS-HOST-V1:" + persistentId + ":" + hostMachineId)
+    .digest("hex");
   return installIdCache;
 }
 
