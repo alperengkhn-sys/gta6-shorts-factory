@@ -174,7 +174,47 @@ async function analyzeItem(job) {
   const combinedScore = aiReview ? Math.round(score * 0.45 + aiReview.score * 0.55) : score;
   const nextMetadata = { ...(item.metadata || {}), aiReview };
   await pool.query("UPDATE content_items SET score=$1,metadata=$2::jsonb,updated_at=NOW() WHERE id=$3", [combinedScore, JSON.stringify(nextMetadata), item.id]);
-  return { score:combinedScore, aiReviewAvailable:Boolean(aiReview), rightsStatus:item.rights_status, note:"AI review evaluates metadata only; video and rights approval still require explicit evidence." };
+
+  let automaticRender = { queued:false, reason:"manual_pipeline_or_auto_render_disabled" };
+  if (job.pipelineId) {
+    const pipelineResult = await pool.query(
+      "SELECT id,brand_id,settings,enabled FROM pipelines WHERE id=$1 AND workspace_id=$2",
+      [job.pipelineId,job.workspaceId]
+    );
+    const pipeline = pipelineResult.rows[0];
+    const settings = pipeline?.settings || {};
+    const threshold = Math.max(0,Math.min(100,Number(settings.minimum_score ?? 65) || 0));
+    const humanReviewRequired = Boolean(aiReview?.needsHumanReview);
+    if (settings.auto_render === true) {
+      if (item.rights_status !== "cleared" || !item.rights_evidence) {
+        automaticRender = { queued:false, reason:"source_rights_not_cleared" };
+      } else if (combinedScore < threshold) {
+        automaticRender = { queued:false, reason:"below_minimum_quality_score", score:combinedScore, threshold };
+      } else if (humanReviewRequired) {
+        automaticRender = { queued:false, reason:"ai_reviewer_requested_human_review" };
+      } else {
+        automaticRender = await createWorkerJob({
+          workspaceId:job.workspaceId,
+          pipelineId:job.pipelineId,
+          itemId:item.id,
+          type:"render_item",
+          stage:"rendering",
+          output:{
+            brandId:pipeline.brand_id || null,
+            maxDurationSeconds:Math.max(20,Math.min(90,Number(settings.max_duration_seconds)||60))
+          },
+          licensePlan:job.licensePlan
+        });
+      }
+    }
+  }
+  return {
+    score:combinedScore,
+    aiReviewAvailable:Boolean(aiReview),
+    rightsStatus:item.rights_status,
+    automaticRender,
+    note:"AI review evaluates metadata only. Automatic rendering requires an explicit source ownership/license attestation and the pipeline's quality threshold."
+  };
 }
 
 async function renderItem(job) {
