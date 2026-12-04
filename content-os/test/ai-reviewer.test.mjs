@@ -11,4 +11,7 @@ test("AI review validates and normalizes structured output", async () => {
     choices:[{message:{content:JSON.stringify({score:150,reason:"Clear source title",hook:"A clear moment",title:"A factual title",description:"A factual summary",tags:["GTA"],needsHumanReview:true})}}]
   }), {status:200,headers:{"content-type":"application/json"}});
   const result = await reviewMetadata({title:"Game moment"}, {apiKey:"x",baseUrl:"https://ai.example/v1",model:"test",fetchImpl:fakeFetch});
+  assert.equal(result.score, 100);
+  assert.equal(result.analysisMode, "metadata_only");
+  assert.equal(result.needsHumanReview, true);
 });
