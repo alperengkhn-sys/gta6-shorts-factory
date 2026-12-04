@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { randomBytes, randomUUID, createHash } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { createWriteStream } from "node:fs";
 import { Transform } from "node:stream";
@@ -11,6 +11,7 @@ import Redis from "ioredis";
 import { pool, initDb, getDefaultWorkspaceId, getSetting, setSetting } from "./db.mjs";
 import { encryptSecret, decryptSecret, safeEqual } from "./security.mjs";
 import { LicenseClient } from "./licensing/client.mjs";
+import { buildInstallationFingerprint } from "./licensing/identity.mjs";
 import { PRODUCT, PLANS, normalizePlan, hasFeature, assertLimit, publicPlanCatalog } from "./plans.mjs";
 import { SOURCE_CONNECTORS, getSourceConnector } from "./connectors/catalog.mjs";
 import { DESTINATIONS, destinationById } from "./publishing/catalog.mjs";
@@ -100,9 +101,7 @@ async function installationId() {
     catch { throw new Error("Host machine ID is unavailable. Mount /etc/machine-id into /host-machine-id for one-device license binding."); }
   }
   if (!/^[0-9a-f-]{16,128}$/i.test(hostMachineId)) throw new Error("Host machine ID is invalid.");
-  installIdCache = createHash("sha256")
-    .update("VI-RUSH-CONTENT-OS-HOST-V1:" + persistentId + ":" + hostMachineId)
-    .digest("hex");
+  installIdCache = buildInstallationFingerprint(persistentId,hostMachineId);
   return installIdCache;
 }
 
