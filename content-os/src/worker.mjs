@@ -252,6 +252,53 @@ async function renderItem(job) {
   return { publicUrl, sizeBytes: rendered.size, output: renderedPath, segment, captionStatus, watermarkApplied:Boolean(watermarkPath) };
 }
 
+async function reservePublication(job, item, destination) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const inserted = await client.query(
+      "INSERT INTO publish_results(id,content_item_id,destination_id,platform,status,last_job_id) VALUES($1,$2,$3,$4,'submitting',$5) ON CONFLICT(content_item_id,destination_id) DO NOTHING RETURNING id",
+      [randomUUID(),item.id,destination.id,destination.platform,job.jobId]
+    );
+    if (inserted.rowCount) {
+      await client.query("COMMIT");
+      return { reserved:true };
+    }
+    const previous = await client.query(
+      "SELECT id,status,last_job_id,external_id,public_url,error FROM publish_results WHERE content_item_id=$1 AND destination_id=$2 FOR UPDATE",
+      [item.id,destination.id]
+    );
+    const existing = previous.rows[0];
+    if (!existing) throw new Error("Publication reservation could not be read after conflict.");
+    if (existing.last_job_id === job.jobId) {
+      await client.query("COMMIT");
+      return { reserved:false, reason:"duplicate_job", existing };
+    }
+    if (["submitting","processing","published","unknown"].includes(existing.status)) {
+      await client.query("COMMIT");
+      return { reserved:false, reason:"publication_already_exists", existing };
+    }
+    const retried = await client.query(
+      "UPDATE publish_results SET status='submitting',last_job_id=$1,error=NULL,external_id=NULL,public_url=NULL,created_at=NOW() WHERE id=$2 AND status IN ('failed','rejected') RETURNING id",
+      [job.jobId,existing.id]
+    );
+    await client.query("COMMIT");
+    return retried.rowCount ? { reserved:true } : { reserved:false,reason:"publication_state_changed",existing };
+  } catch(error) {
+    await client.query("ROLLBACK").catch(()=>{});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function markPublicationUnknown(job, item, destination, error) {
+  await pool.query(
+    "UPDATE publish_results SET status='unknown',error=$1,created_at=NOW() WHERE content_item_id=$2 AND destination_id=$3 AND last_job_id=$4 AND status='submitting'",
+    ["Publication outcome is uncertain. Check the destination account before retrying. "+String(error.message||error).slice(0,1200),item.id,destination.id,job.jobId]
+  );
+}
+
 async function publishItem(job) {
   const itemResult = await pool.query("SELECT * FROM content_items WHERE id=$1 AND workspace_id=$2", [job.itemId, job.workspaceId]);
   const item = itemResult.rows[0];
@@ -282,10 +329,27 @@ async function publishItem(job) {
     tiktokOriginalContentConfirmed: job.output?.tiktokOriginalContentConfirmed === true,
     credentials
   };
-  const result = await publishToPlatform(destination.platform, payload, process.env);
+  const reservation = await reservePublication(job,item,destination);
+  if (!reservation.reserved) {
+    return {
+      platform:destination.platform,
+      status:reservation.existing?.status || "unknown",
+      externalId:reservation.existing?.external_id || "",
+      url:reservation.existing?.public_url || "",
+      skipped:true,
+      reason:reservation.reason
+    };
+  }
+  let result;
+  try {
+    result = await publishToPlatform(destination.platform, payload, process.env);
+  } catch(error) {
+    await markPublicationUnknown(job,item,destination,error);
+    throw new Error("Publication outcome is uncertain; the platform may have accepted the post. Check the destination account before using the explicit retry action. "+String(error.message||error));
+  }
   await pool.query(
-    "INSERT INTO publish_results(id,content_item_id,destination_id,platform,status,external_id,public_url) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(content_item_id,destination_id) DO UPDATE SET status=EXCLUDED.status,external_id=EXCLUDED.external_id,public_url=EXCLUDED.public_url,error=NULL,created_at=NOW()",
-    [randomUUID(), item.id, destination.id, destination.platform, result.status, result.externalId || null, result.url || null]
+    "UPDATE publish_results SET status=$1,external_id=$2,public_url=$3,error=NULL,created_at=NOW() WHERE content_item_id=$4 AND destination_id=$5 AND last_job_id=$6",
+    [result.status,result.externalId||null,result.url||null,item.id,destination.id,job.jobId]
   );
   if (destination.platform === "tiktok" && result.status === "processing" && result.externalId) {
     await scheduleTikTokStatusCheck(item.workspace_id,item.id,destination.id,result.externalId,0);
