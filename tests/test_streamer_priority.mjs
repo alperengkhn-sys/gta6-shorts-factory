@@ -38,6 +38,8 @@ import {
   MAX_SMALL_CREATOR_LIVE_VIEWERS,
   MAX_SMALL_CREATOR_PROFILE_CHECKS,
   MAX_SMALL_CREATOR_CLIP_FETCHES,
+  MAX_DISCOVERY_EXTERNAL_REQUEST_BUDGET,
+  DISCOVERY_FIXED_EXTERNAL_REQUEST_RESERVE,
   MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE,
   isSmallCreatorLiveChannel,
   isSmallCreatorProfile,
@@ -83,8 +85,15 @@ test("only clips with an explicit nonnegative view count at or below 15k pass", 
 
 test("only low-viewer GTA VI live channels enter small creator discovery", () => {
   assert.equal(MAX_SMALL_CREATOR_LIVE_VIEWERS, 750);
-  assert.equal(MAX_SMALL_CREATOR_PROFILE_CHECKS, 20);
-  assert.equal(MAX_SMALL_CREATOR_CLIP_FETCHES, 20);
+  assert.equal(MAX_SMALL_CREATOR_PROFILE_CHECKS, 12);
+  assert.equal(MAX_SMALL_CREATOR_CLIP_FETCHES, 12);
+  assert.ok(
+    DISCOVERY_FIXED_EXTERNAL_REQUEST_RESERVE
+      + MAX_SMALL_CREATOR_PROFILE_CHECKS
+      + MAX_SMALL_CREATOR_CLIP_FETCHES
+      <= MAX_DISCOVERY_EXTERNAL_REQUEST_BUDGET
+  );
+  assert.equal(MAX_DISCOVERY_EXTERNAL_REQUEST_BUDGET, 40);
   assert.equal(isSmallCreatorLiveChannel({game_id:"gta6-id",viewer_count:0,is_live:true}, "gta6-id"), true);
   assert.equal(isSmallCreatorLiveChannel({game_id:"gta6-id",viewer_count:750,is_live:true}, "gta6-id"), true);
   assert.equal(isSmallCreatorLiveChannel({game_id:"gta6-id",viewer_count:751,is_live:true}, "gta6-id"), false);
