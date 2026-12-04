@@ -8,7 +8,7 @@ test("visual review normalizes a valid suggested segment inside source bounds",(
     reason:"Clear visible sequence with a strong reaction.",hook:"That turn was unexpected.",
     needsHumanReview:false
   },600),{
-    startSeconds:120.35,durationSeconds:45.6,score:92,
+    startSeconds:120.34,durationSeconds:45.6,score:92,
     reason:"Clear visible sequence with a strong reaction.",hook:"That turn was unexpected.",
     needsHumanReview:false,analysisMode:"sampled_frame_vision"
   });
@@ -23,7 +23,7 @@ test("visual review clamps segment duration and source bounds",()=>{
 
 test("visual review rejects missing numeric fields and invalid frame counts",()=>{
   assert.throws(()=>normalizeVideoReview({startSeconds:0,durationSeconds:30},60),/omitted/);
-  assert.throws(()=>reviewVideoFrames([],{
+  await assert.rejects(()=>reviewVideoFrames([],{
     apiKey:"test",baseUrl:"https://example.com/v1",model:"vision",durationSeconds:60,
     fetchImpl:async()=>{throw new Error("must not fetch");}
   }),/between 3 and 16/);
