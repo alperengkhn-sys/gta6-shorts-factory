@@ -47,7 +47,7 @@ The segment selector is an audio-activity heuristic; it is not a human-level und
 - New destinations default to private/self-only settings where the platform supports them. TikTok applications that have not passed audit are restricted to the self-only option returned by the creator-info endpoint.
 - Facebook Reels and LinkedIn are not active publishers in this release.
 
-Connecting a destination does not turn on automatic publication. The customer selects a destination, reviews the item and explicitly confirms the publication action. TikTok is not a general-purpose reposting facility: only original or properly licensed content that complies with TikTok's developer requirements may be submitted.
+Connecting a destination does not turn on automatic publication. For manual publishing, the customer selects the destination and explicitly confirms the item. For unattended publishing, the customer must separately enable an automation pipeline, attest ownership or reuse rights for every selected source, authorize automatic publication, and select the destination accounts. TikTok additionally requires a separate creator-original/rights confirmation. TikTok is not a general-purpose reposting facility: only original or properly licensed content that complies with TikTok's developer requirements may be submitted.
 
 ### Automation, performance and analytics
 
