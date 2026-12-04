@@ -20,8 +20,9 @@ export async function queryTikTokCreator(credentials, fetchImpl = fetch) {
   return tiktokRequest("/post/publish/creator_info/query/", token, {}, fetchImpl);
 }
 
-export async function publishTikTok({ videoUrl, title, privacyLevel, userConsent, isAigc = false, credentials, appAudited = false, fetchImpl = fetch }) {
+export async function publishTikTok({ videoUrl, title, privacyLevel, userConsent, tiktokOriginalContentConfirmed, isAigc = false, credentials, appAudited = false, fetchImpl = fetch }) {
   if (userConsent !== true) throw new Error("TikTok publishing requires explicit user consent for this video.");
+  if (tiktokOriginalContentConfirmed !== true) throw new Error("TikTok publishing requires confirmation that this is original content you created or content you are explicitly licensed to publish under TikTok rules.");
   if (!videoUrl || !videoUrl.startsWith("https://")) throw new Error("TikTok URL publishing requires a public HTTPS video URL.");
   if (!credentials.verified_url_prefix || !videoUrl.startsWith(credentials.verified_url_prefix)) {
     throw new Error("The media URL must be under the domain or URL prefix verified in the TikTok developer app.");
