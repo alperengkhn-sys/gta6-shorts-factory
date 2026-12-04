@@ -9,10 +9,11 @@ RUN apt-get update \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/*
 
-COPY package*.json ./
-RUN npm install --omit=dev --no-audit --no-fund
+COPY dist/package*.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
 
-COPY dist ./dist
+COPY dist/server.mjs ./dist/server.mjs
+COPY dist/worker.mjs ./dist/worker.mjs
 COPY public ./public
 
 RUN mkdir -p /app/data /app/media /app/tmp \
