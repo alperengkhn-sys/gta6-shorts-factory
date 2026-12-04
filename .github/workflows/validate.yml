@@ -15,6 +15,7 @@ on:
       - 'tests/test_youtube_upload.py'
       - 'renderer/platform_publishers.py'
       - 'tests/test_platform_publishers.py'
+      - 'tests/test_renderer_policy.py'
       - 'tests/test_renderer.py'
       - 'tests/test_permission_attestation.py'
       - '.github/workflows/backfill-published-fingerprints.yml'
