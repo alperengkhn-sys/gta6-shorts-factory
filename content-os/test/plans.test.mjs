@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { PLANS, assertLimit, hasFeature, normalizePlan } from "../src/plans.mjs";
 
 test("all commercial tiers exceed the agreed one-time price floor", () => {
-  assert.equal(PLANS.professional.oneTimePriceUsd, 799);
+  assert.equal(PLANS.standard.oneTimePriceUsd, 799);
   assert.equal(PLANS.studio.oneTimePriceUsd, 1299);
   assert.equal(PLANS.agency.oneTimePriceUsd, 2499);
 });
