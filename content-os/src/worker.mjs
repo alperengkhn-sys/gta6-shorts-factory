@@ -102,7 +102,7 @@ async function renderItem(job) {
   await updateJob(job.id, { status: "active", stage: "downloading", progress: 10, started_at: new Date() });
   const outputTemplate = join(workdir, "source.%(ext)s");
   await execFileAsync("yt-dlp", ["--no-playlist", "--no-progress", "--restrict-filenames", "-f", "bv*+ba/b", "--merge-output-format", "mp4", "-o", outputTemplate, item.source_url], { timeout: 12 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
-  const files = (await readdir(workdir)).filter(name => name.startsWith("source.") && !name.endsWith(".part"));
+  const files = (await readdir(workdir)).filter(name => name.startsWith("source.") && !name.endsWith(".part") && !name.endsWith(".json") && /\\.(mp4|mkv|mov|webm|m4v)$/i.test(name));
   if (!files.length) throw new Error("Source downloader did not create a media file.");
   const sourcePath = join(workdir, files[0]);
   const sourceStats = await stat(sourcePath);
@@ -129,7 +129,7 @@ async function renderItem(job) {
   const publicUrl = process.env.S3_PUBLIC_BASE_URL.replace(/\/$/, "") + "/" + key;
   await pool.query(
     "INSERT INTO media_assets(id,content_item_id,asset_type,storage_key,public_url,mime_type,size_bytes,metadata) VALUES($1,$2,'vertical_mp4',$3,$4,'video/mp4',$5,$6::jsonb)",
-    [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ width:1080,height:1920,videoCodec:"h264",audioCodec:"aac",rightsEvidence:item.rights_evidence })]
+    [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ width:1080,height:1920,videoCodec:"h264",audioCodec:"aac",rightsEvidence:item.rights_evidence,local_file_path:renderedPath })]
   );
   await pool.query("UPDATE content_items SET status='ready',updated_at=NOW() WHERE id=$1", [item.id]);
   return { publicUrl, sizeBytes: rendered.size, output: renderedPath };
@@ -147,7 +147,7 @@ async function publishItem(job) {
   if (!destination) throw new Error("Publishing destination not found.");
   const credentials = parseCipher(destination.credentials_cipher);
   const payload = {
-    filePath: job.output?.localFilePath || "",
+    filePath: asset.metadata?.local_file_path || "",
     videoUrl: asset.public_url,
     title: job.output?.title || item.title,
     description: job.output?.description || item.description,
