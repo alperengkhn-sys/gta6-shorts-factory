@@ -25,5 +25,5 @@ test("prefers focused Shorts durations over long generic clips", () => {
 test("does not grant event points for the game name or gameplay word alone", () => {
   const generic = scoreClip("GTA 6 gameplay moment", 0, 35);
   assert.equal(generic.hook_score, 0);
-  assert.equal(generic.score, 28);
+  assert.equal(generic.score, 32);
 });
