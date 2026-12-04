@@ -142,7 +142,12 @@ async function testConnector(type, config, credentials) {
   throw Object.assign(new Error("This provider adapter is not implemented in this build."), { statusCode: 501 });
 }
 
-async function createJob({ workspaceId, pipelineId = null, itemId = null, type, stage, output = {} }) {
+async function createJob({ workspaceId, pipelineId = null, itemId = null, type, stage, output = {}, license }) {
+  if (!license?.plan) throw Object.assign(new Error("A valid license is required to queue jobs."), { statusCode: 402 });
+  const planKey = normalizePlan(license.plan);
+  const quota = PLANS[planKey].limits.monthlyJobs;
+  const usage = await pool.query("SELECT COUNT(*)::int AS n FROM jobs WHERE workspace_id=$1 AND created_at >= date_trunc($2, NOW())", [workspaceId, "month"]);
+  if (Number(usage.rows[0]?.n || 0) >= quota) throw Object.assign(new Error("The monthly job allowance for your license has been reached."), { statusCode: 403, code:"monthly_job_limit_reached", limit:quota });
   const id = randomUUID();
   await pool.query(
     "INSERT INTO jobs(id,workspace_id,pipeline_id,content_item_id,type,status,stage,output) VALUES($1,$2,$3,$4,$5,'queued',$6,$7::jsonb)",
@@ -182,7 +187,7 @@ async function route(req, res) {
     setCookie(res, token, req);
     return sendJson(res, 200, { ok:true, expiresInSeconds:SESSION_TTL_MS / 1000 });
   }
-  if (method === "GET" && path === "/api/v1/auth/me") return sendJson(res, 200, { ok:true, product:PRODUCT });
+  if (method === "GET" && path === "/api/v1/auth/me") return hasSession(req) ? sendJson(res, 200, { ok:true, product:PRODUCT }) : sendJson(res, 401, { error:"Login required." });
   if (method === "POST" && path === "/api/v1/auth/logout") {
     const token = cookieValue(req.headers.cookie, "vrcos_session");
     sessions.delete(token);
@@ -247,7 +252,7 @@ async function route(req, res) {
   if (method === "POST" && syncMatch) {
     const result = await pool.query("SELECT id FROM connectors WHERE id=$1 AND workspace_id=$2", [syncMatch[1],workspaceId]);
     if (!result.rowCount) return sendJson(res, 404, { error:"Connector not found." });
-    const jobId = await createJob({ workspaceId, type:"sync_connector", stage:"discovery", output:{ connectorId:syncMatch[1] } });
+    const jobId = await createJob({ workspaceId, type:"sync_connector", stage:"discovery", output:{ connectorId:syncMatch[1] }, license });
     return sendJson(res, 202, { ok:true, jobId });
   }
   const deleteConnector = path.match(/^\/api\/v1\/connectors\/([0-9a-f-]+)$/i);
@@ -331,7 +336,7 @@ async function route(req, res) {
     const pipeline = result.rows[0];
     if (!pipeline) return sendJson(res, 404, { error:"Pipeline not found." });
     const ids = [];
-    for (const connectorId of pipeline.connector_ids) ids.push(await createJob({ workspaceId, pipelineId:pipeline.id, type:"sync_connector", stage:"discovery", output:{ connectorId } }));
+    for (const connectorId of pipeline.connector_ids) ids.push(await createJob({ workspaceId, pipelineId:pipeline.id, type:"sync_connector", stage:"discovery", output:{ connectorId }, license }));
     return sendJson(res, 202, { ok:true, jobs:ids });
   }
 
@@ -369,7 +374,7 @@ async function route(req, res) {
     const item = result.rows[0];
     if (!item) return sendJson(res, 404, { error:"Item not found." });
     if (item.rights_status !== "cleared" || !item.rights_evidence) return sendJson(res, 403, { error:"Rendering requires confirmed ownership/permission and a rights evidence reference." });
-    const jobId = await createJob({ workspaceId, itemId:item.id, type:"render_item", stage:"rendering" });
+    const jobId = await createJob({ workspaceId, itemId:item.id, type:"render_item", stage:"rendering", license });
     return sendJson(res, 202, { ok:true, jobId });
   }
   const publishMatch = path.match(/^\/api\/v1\/items\/([0-9a-f-]+)\/publish$/i);
@@ -394,7 +399,7 @@ async function route(req, res) {
         tags:Array.isArray(body.tags) ? body.tags.slice(0,30) : [], privacyLevel:String(body.privacyLevel || "SELF_ONLY"),
         isAigc:Boolean(body.isAigc)
       };
-      jobs.push(await createJob({ workspaceId, itemId:publishMatch[1], type:"publish_item", stage:"publishing", output }));
+      jobs.push(await createJob({ workspaceId, itemId:publishMatch[1], type:"publish_item", stage:"publishing", output, license }));
     }
     return sendJson(res, 202, { ok:true, jobs });
   }
