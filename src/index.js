@@ -12,7 +12,7 @@ import {
   batchCompletionStatus
 } from "./render-batch-policy.mjs";
 
-const VERSION = "GTA6-FACTORY-7.9-RETENTION-OPEN-BATCH";
+const VERSION = "GTA6-FACTORY-7.10-SMALL-CREATOR-EXPANSION";
 // Production is started only by the once-daily Worker cron.
 const MIN_AUTOMATIC_PUBLISHES_PER_CYCLE = MIN_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_RENDERS_PER_CYCLE = MAX_BATCH_PUBLISHES;
