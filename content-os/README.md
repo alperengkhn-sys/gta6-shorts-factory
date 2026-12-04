@@ -171,7 +171,7 @@ The custom adapter is read-only. OAuth2 authorization-code / interactive end-use
 
 ## Rights and platform compliance
 
-Discovery does not grant reuse rights. Before rendering, the customer must confirm ownership or permission and record an evidence reference for that exact source. The application blocks rendering and publication while rights are pending. Customer permission is separate from a platform's application review and API permissions.
+Discovery does not grant reuse rights. A customer may record a source-level ownership/license attestation and evidence reference when connecting a source; every discovered item then inherits that recorded declaration. Without a source-level attestation, the customer must record rights evidence for each item before rendering or publishing. Customer permission is separate from a platform's application review and API permissions.
 
 - Game footage, creator performances, music, stock images and other third-party materials may require separate licences.
 - TikTok Direct Post requires creator consent, creator-info and privacy-option handling, a verified media URL prefix and the required developer-app permissions. Unreviewed TikTok applications are restricted to self-only visibility. TikTok's developer guidelines also restrict reposting arbitrary third-party content.
