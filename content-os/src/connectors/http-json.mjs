@@ -19,16 +19,22 @@ async function oauth2Token(config, secret, fetchImpl) {
   return String(data.access_token);
 }
 
-export async function fetchHttpJson(config, credentials, fetchImpl = fetch) {
+export async function buildCustomApiHeaders(config, credentials, fetchImpl = fetch) {
   const secret = typeof credentials === "string" ? credentials : String(credentials?.api_secret || credentials?.access_token || credentials?.token || "");
-  const url = await assertPublicHttpsUrl(config.url);
-  const headers = { Accept: "application/json", "User-Agent": "VI-RUSH-Content-OS/1.0" };
-  if (config.auth_type === "bearer") headers.Authorization = "Bearer " + String(secret || "");
+  const headers = { Accept:"application/json", "User-Agent":"VI-RUSH-Content-OS/1.0" };
+  if (config.auth_type === "bearer") headers.Authorization = "Bearer " + secret;
+  if (config.auth_type === "api_key") headers[String(config.api_key_header || "X-API-Key")] = secret;
   if (config.auth_type === "oauth2_client_credentials") {
     const token = await oauth2Token(config, credentials || {}, fetchImpl);
     headers.Authorization = "Bearer " + token;
   }
-  if (config.auth_type === "api_key") headers[String(config.api_key_header || "X-API-Key")] = String(secret || "");
+  return headers;
+}
+
+export async function fetchHttpJson(config, credentials, fetchImpl = fetch) {
+  const secret = typeof credentials === "string" ? credentials : String(credentials?.api_secret || credentials?.access_token || credentials?.token || "");
+  const url = await assertPublicHttpsUrl(config.url);
+  const headers = await buildCustomApiHeaders(config, credentials, fetchImpl);
   const response = await fetchImpl(url, { method: "GET", headers, redirect: "manual", signal: AbortSignal.timeout(20000) });
   if (response.status >= 300 && response.status < 400) throw new Error("Redirects are blocked for custom API sources; use the final HTTPS endpoint.");
   if (!response.ok) throw new Error("Custom API returned HTTP " + response.status + ".");
