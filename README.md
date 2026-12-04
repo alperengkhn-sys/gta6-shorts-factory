@@ -23,7 +23,7 @@ The visual face/blur checks are deterministic OpenCV heuristics, not a perfect A
 A Twitch download URL is not the same as permission to republish the clip on YouTube. A streamer's permission also does not, by itself, grant rights to Rockstar/Take-Two game footage or third-party music/audio inside the recording.
 
 The dashboard has a **Yayıncı ve oyun görüntüsü kullanım izinleri** panel. Record each broadcaster separately, including:
-The renderer selects a focused 25–45 second source window for new Shorts, never exceeding the creator's separately approved source-use limit. Long Twitch clips are not simply republished end-to-end; the most active 45-second window is selected using audio activity and scene-change density.
+The renderer prefers a focused 50–80 second Short when the source and creator's separately approved limit allow it. For longer clips, it chooses an 80-second window using measured frame motion, non-silent audio and scene-change density; it never exceeds the approved source-use limit.
 
 - the written creator permission evidence;
 - the maximum source-footage seconds allowed;
@@ -51,7 +51,7 @@ The Worker runs **once daily at 04:00 UTC (07:00 Europe/Istanbul)**, after the C
 - Titles lead with the specific English clip topic (not a broadcaster reaction preface), stay within 100 characters and do not append repeated VI RUSH/#Shorts template text. Generic or vague source titles are rejected instead of being disguised with filler.
 - Descriptions use a short clip-specific summary, creator credit, the original Twitch source link and one concise channel prompt. The original title is not repeated as a separate filler line.
 - Tags are limited to the main GTA VI terms plus topic phrases detected from the source title; unrelated angle tags and broad keyword stuffing are excluded. Hashtags are limited to the GTA VI identifiers, at most one relevant topic hashtag and #Shorts.
-- The cover is selected from a sharp early gameplay frame. The edit uses only the small VI RUSH watermark, a factual event hook for 1.1 seconds, and keeps gameplay visible through the final frame. When speech is present, source audio is preserved and translated English captions are burned in. The first cut is focused to 25–45 seconds rather than stretching every clip. YouTube's `thumbnails.set` accepts the existing `youtube.upload` scope; when read scope is unavailable, the uploader keeps the 120-second processing buffer and then calls the thumbnail API instead of skipping the cover.
+- The cover is selected from a sharp early gameplay frame. The edit uses only the small VI RUSH watermark, a factual event hook for 1.1 seconds, and keeps gameplay visible through the final frame. When speech is present, source audio is preserved and translated English captions are burned in. The final cut can retain 25–80 seconds, preferring 50–80 seconds where the source supports it and trimming long silence at the beginning, middle and end. YouTube's `thumbnails.set` accepts the existing `youtube.upload` scope; when read scope is unavailable, the uploader keeps the 120-second processing buffer and then calls the thumbnail API instead of skipping the cover.
 - Shorts custom thumbnail availability also depends on channel verification/eligibility and YouTube's current account workflow.
 
 ## Required configuration
