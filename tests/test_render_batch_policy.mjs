@@ -8,42 +8,44 @@ import { MAX_IN_FLIGHT_BATCH_RENDERS,
   batchCompletionStatus,
 } from "../src/render-batch-policy.mjs";
 
-test("a failed render creates room for a replacement until ten successful slots are filled", () => {
+test("a failed render creates room for a replacement until the available-source ceiling is filled", () => {
   assert.equal(shouldFillBatch({
-    status: "active", published: 4, pending: 5, target_max: 10,
+    status: "active", published: 4, pending: 5, target_max: 50,
     attempts: 9, max_attempts: MAX_BATCH_ATTEMPTS
   }), true);
 });
 
-test("five successful uploads plus five pending jobs fill the ten-slot batch", () => {
+test("the batch can continue beyond ten videos when more eligible clips exist", () => {
   assert.equal(shouldFillBatch({
-    status: "active", published: 5, pending: 5, target_max: 10,
-    attempts: 10, max_attempts: MAX_BATCH_ATTEMPTS
-  }), false);
+    status: "active", published: 10, pending: 1, target_max: 50,
+    attempts: 11, max_attempts: MAX_BATCH_ATTEMPTS
+  }), true);
 });
 
-test("ten successful uploads stop the batch", () => {
+test("fifty successful uploads stop at the configured daily safety ceiling", () => {
   assert.equal(shouldFillBatch({
-    status: "active", published: 10, pending: 0, target_max: 10,
-    attempts: 14, max_attempts: MAX_BATCH_ATTEMPTS
+    status: "active", published: 50, pending: 0, target_max: 50,
+    attempts: 60, max_attempts: MAX_BATCH_ATTEMPTS
   }), false);
 });
 
 test("attempt ceiling stops endless replacement when the source pool is poor", () => {
   assert.equal(shouldFillBatch({
-    status: "active", published: 3, pending: 0, target_max: 10,
-    attempts: 50, max_attempts: 50
+    status: "active", published: 3, pending: 0, target_max: 50,
+    attempts: 100, max_attempts: 100
   }), false);
 });
 
-test("five uploads satisfy the minimum; fewer are reported underfilled", () => {
-  assert.equal(batchCompletionStatus({ published: 5, target_min: 5 }), "completed");
-  assert.equal(batchCompletionStatus({ published: 4, target_min: 5 }), "underfilled");
+test("any positive number of successful uploads completes the run; zero stays empty", () => {
+  assert.equal(batchCompletionStatus({ published: 1, target_min: 1 }), "completed");
+  assert.equal(batchCompletionStatus({ published: 4, target_min: 1 }), "completed");
+  assert.equal(batchCompletionStatus({ published: 0, target_min: 1 }), "underfilled");
 });
 
-test("production targets remain five minimum and ten maximum", () => {
-  assert.equal(MIN_BATCH_PUBLISHES, 5);
-  assert.equal(MAX_BATCH_PUBLISHES, 10);
+test("production publishes as many eligible clips as possible, up to the 50-video safety ceiling", () => {
+  assert.equal(MIN_BATCH_PUBLISHES, 1);
+  assert.equal(MAX_BATCH_PUBLISHES, 50);
+  assert.equal(MAX_BATCH_ATTEMPTS, 100);
 });
 
 test("cross-source fingerprint checks run one publication at a time", () => {
