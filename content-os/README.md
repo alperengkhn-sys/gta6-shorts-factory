@@ -51,7 +51,7 @@ Publishing is not enabled automatically when a destination is connected. You sel
 ### License and secrets
 
 - The product activates against the seller's VI RUSH license authority.
-- One license is bound to one persistent installation ID by default.
+- One license is bound to a persistent installation UUID plus the host Linux machine ID, hashed and checked by the seller license authority. Copying the Docker data volume to another server produces a different activation fingerprint and is rejected when the license allows only one active installation.
 - The license key is encrypted with AES-256-GCM at rest in the customer database.
 - Provider credentials are encrypted with AES-256-GCM; the 32-byte encryption key is held in the customer's environment, not in the ZIP.
 - API keys are not included in the package or source repository.
@@ -93,7 +93,6 @@ Set unique values for:
 - POSTGRES_PASSWORD
 - REDIS_PASSWORD
 - ADMIN_PASSWORD
-- SESSION_SECRET
 - ENCRYPTION_KEY (base64 of exactly 32 random bytes)
 - LICENSE_KEY (the customer's individually issued key)
 - LICENSE_SERVER_URL (seller license authority)
@@ -112,7 +111,7 @@ The API binds to 127.0.0.1:8787. Put it behind HTTPS. Do not expose PostgreSQL, 
 
 ### 4. Activate
 
-Open the HTTPS URL, sign in using ADMIN_PASSWORD, and enter the individual license key. The installation ID is stored in the persistent contentos_data volume. Preserve that volume when moving or restoring the installation; contact the seller for authorized reactivation if the installation has to change.
+Open the HTTPS URL, sign in using ADMIN_PASSWORD, and enter the individual license key. The installation UUID is stored in the persistent contentos_data volume and bound to the host /etc/machine-id. Preserve the volume and the same server identity when restarting. Copying the data volume to another server changes the fingerprint; contact the seller for authorized deactivation/reactivation when replacing the server.
 
 ### 5. Connect a source and destination
 
