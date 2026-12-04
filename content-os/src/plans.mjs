@@ -5,7 +5,7 @@ export const PRODUCT = Object.freeze({
 });
 
 export const PLANS = Object.freeze({
-  professional: Object.freeze({
+  standard: Object.freeze({
     label: "Professional",
     oneTimePriceUsd: 799,
     limits: Object.freeze({ connectors: 5, brands: 1, pipelines: 5, destinations: 3, monthlyJobs: 1500, members: 1 }),
@@ -27,7 +27,8 @@ export const PLANS = Object.freeze({
 
 export function normalizePlan(value) {
   const key = String(value || "").trim().toLowerCase();
-  return Object.hasOwn(PLANS, key) ? key : null;
+  const normalized = key === "professional" ? "standard" : key;
+  return Object.hasOwn(PLANS, normalized) ? normalized : null;
 }
 
 export function hasFeature(plan, feature) {
