@@ -83,6 +83,8 @@ jobs:
               assert not any("/src/" in name or "/test/" in name or "/scripts/" in name or name.endswith(".map") for name in names)
               assert "VI-RUSH-Content-OS/dist/server.mjs" in names
               assert "VI-RUSH-Content-OS/dist/worker.mjs" in names
+              assert "VI-RUSH-Content-OS/dist/package.json" in names
+              assert "VI-RUSH-Content-OS/dist/package-lock.json" in names
           print(f"Verified {len(names)} ZIP entries; {path.stat().st_size} bytes")
           PY
 
