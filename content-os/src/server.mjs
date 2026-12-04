@@ -182,6 +182,7 @@ async function route(req, res) {
     setCookie(res, token, req);
     return sendJson(res, 200, { ok:true, expiresInSeconds:SESSION_TTL_MS / 1000 });
   }
+  if (method === "GET" && path === "/api/v1/auth/me") return sendJson(res, 200, { ok:true, product:PRODUCT });
   if (method === "POST" && path === "/api/v1/auth/logout") {
     const token = cookieValue(req.headers.cookie, "vrcos_session");
     sessions.delete(token);
@@ -307,7 +308,7 @@ async function route(req, res) {
   if (method === "POST" && path === "/api/v1/pipelines") {
     const body = await readBody(req), connectors = Array.isArray(body.connectorIds) ? body.connectorIds : [], destinations = Array.isArray(body.destinationIds) ? body.destinationIds : [];
     requireFeature(license, "source_connectors");
-    const checked = validateDestinationSelection(destinations.map(async x => x), featureSet(plan));
+    const checked = validateDestinationSelection(destinations, featureSet(plan));
     if (!connectors.length) return sendJson(res, 400, { error:"At least one source connector is required." });
     const connCheck = await pool.query("SELECT id FROM connectors WHERE workspace_id=$1 AND id=ANY($2::uuid[])", [workspaceId,connectors]);
     if (connCheck.rowCount !== new Set(connectors).size) return sendJson(res, 400, { error:"One or more source connectors do not exist in this workspace." });
