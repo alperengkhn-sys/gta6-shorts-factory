@@ -24,18 +24,6 @@ def include(path: Path) -> bool:
         and (path.name == ".env.example" or not path.name.startswith(".env."))
     )
 
-def runtime_package() -> dict:
-    source = json.loads((ROOT / "package.json").read_text("utf8"))
-    return {
-        "name": source["name"],
-        "version": source["version"],
-        "private": True,
-        "type": "module",
-        "engines": source.get("engines", {"node": ">=22"}),
-        "scripts": {"start": "node dist/server.mjs", "worker": "node dist/worker.mjs"},
-        "dependencies": source["dependencies"],
-    }
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default="dist/VI-RUSH-Content-OS-1.0.0.zip")
@@ -55,14 +43,6 @@ def main():
         })
 
     with ZipFile(output, "w", ZIP_DEFLATED, compresslevel=9) as archive:
-        package_bytes = (json.dumps(runtime_package(), indent=2) + "\n").encode("utf8")
-        archive.writestr("VI-RUSH-Content-OS/package.json", package_bytes)
-        entries.append({
-            "path": "package.json",
-            "sha256": hashlib.sha256(package_bytes).hexdigest(),
-            "bytes": len(package_bytes),
-        })
-
         for name in FILES:
             path = ROOT / name
             if path.is_file() and include(path):
@@ -108,7 +88,8 @@ def main():
         if leaked:
             raise RuntimeError("Customer ZIP contains forbidden development/source files: " + ", ".join(leaked))
         required = [
-            "VI-RUSH-Content-OS/package.json",
+            "VI-RUSH-Content-OS/dist/package.json",
+            "VI-RUSH-Content-OS/dist/package-lock.json",
             "VI-RUSH-Content-OS/Dockerfile",
             "VI-RUSH-Content-OS/docker-compose.yml",
             "VI-RUSH-Content-OS/.env.example",
