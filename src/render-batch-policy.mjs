@@ -1,6 +1,6 @@
-export const MIN_BATCH_PUBLISHES = 5;
-export const MAX_BATCH_PUBLISHES = 10;
-export const MAX_BATCH_ATTEMPTS = 50;
+export const MIN_BATCH_PUBLISHES = 1;
+export const MAX_BATCH_PUBLISHES = 50;
+export const MAX_BATCH_ATTEMPTS = 100;
 export const MAX_IN_FLIGHT_BATCH_RENDERS = 1;
 
 export function shouldFillBatch(batch) {
@@ -15,6 +15,6 @@ export function shouldFillBatch(batch) {
 
 export function batchCompletionStatus(batch) {
   const published = Math.max(0, Number(batch?.published) || 0);
-  const targetMin = Math.max(1, Number(batch?.target_min) || MIN_BATCH_PUBLISHES);
-  return published >= targetMin ? "completed" : "underfilled";
+  // Any successful, eligible source is a completed daily run; zero stays empty.
+  return published > 0 ? "completed" : "underfilled";
 }
