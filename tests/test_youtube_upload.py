@@ -41,10 +41,10 @@ class YouTubeUploadTests(unittest.TestCase):
         self.assertFalse(result["verified"])
         request.assert_not_called()
 
-    def test_current_rights_preflight_accepts_a_confirmed_permission(self):
+    def test_current_source_preflight_accepts_a_verified_small_creator(self):
         payload = {
             "ok": True,
-            "rights_revalidated": True,
+            "source_revalidated": True,
             "broadcaster_id": "12345",
             "max_source_seconds": 80,
         }
@@ -60,13 +60,13 @@ class YouTubeUploadTests(unittest.TestCase):
             youtube_upload, "request",
             return_value=(200, {}, json.dumps(payload).encode("utf-8")),
         ) as request_call, contextlib.redirect_stdout(io.StringIO()):
-            result = youtube_upload.verify_current_render_permissions()
-        self.assertTrue(result["rights_revalidated"])
+            result = youtube_upload.verify_render_source_identity()
+        self.assertTrue(result["source_revalidated"])
         request_call.assert_called_once()
-        self.assertIn("/api/render/permission-check", request_call.call_args.args[0])
+        self.assertIn("/api/render/source-check", request_call.call_args.args[0])
 
-    def test_current_rights_preflight_fails_closed_after_creator_revocation(self):
-        payload = {"ok": False, "error": "Creator permission was revoked."}
+    def test_current_source_preflight_fails_closed_for_unverified_source(self):
+        payload = {"ok": False, "error": "Source is not a verified GTA VI small creator."}
         values = {
             "RENDER_WEBHOOK_SECRET": "secret",
             "RENDER_JOB_ID": "job-1",
@@ -80,7 +80,7 @@ class YouTubeUploadTests(unittest.TestCase):
             return_value=(403, {}, json.dumps(payload).encode("utf-8")),
         ):
             with self.assertRaisesRegex(RuntimeError, "RIGHTS_REVALIDATION_FAILED"):
-                youtube_upload.verify_current_render_permissions()
+                youtube_upload.verify_render_source_identity()
 
     def test_target_channel_check_accepts_only_vi_rush_channel(self):
         payload = {
