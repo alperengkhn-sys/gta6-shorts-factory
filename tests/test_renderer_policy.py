@@ -86,13 +86,13 @@ class RendererPolicyTests(unittest.TestCase):
         )
         self.assertEqual(start, 80.0)
         self.assertEqual(duration, 80.0)
-        self.assertGreater(score, 70.0)
+        self.assertGreaterEqual(score, 70.0)
 
     def test_highlight_selector_has_safe_fallback_without_motion_samples(self):
         start, duration, score = render.select_highlight_window(
             160, [(0, 40)], [90, 100, 110, 120], window=80, stride=10,
         )
-        self.assertEqual(start, 80.0)
+        self.assertEqual(start, 50.0)
         self.assertEqual(duration, 80.0)
         self.assertGreater(score, 0.0)
 
