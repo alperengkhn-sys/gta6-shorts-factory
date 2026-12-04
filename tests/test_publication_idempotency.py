@@ -44,5 +44,16 @@ class PublicationIdempotencyWorkflowTests(unittest.TestCase):
         self.assertIn("existing.status IN ('processing','ready')", dispatch)
 
 
+    def test_public_upload_has_a_live_rights_check_immediately_before_youtube(self):
+        worker = (ROOT / "src/index.js").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/render-short.yml").read_text(encoding="utf-8")
+        self.assertIn('path==="/api/render/permission-check"', worker)
+        self.assertIn("checkCurrentRenderRights(rightsRow,attempt,requestedMax,broadcasterId)", worker)
+        self.assertIn("api/render/permission-check", workflow)
+        self.assertLess(
+            workflow.index("- name: Revalidate current creator, game and audio rights before upload"),
+            workflow.index("- name: Automatically publish YouTube Short"),
+        )
+
 if __name__ == "__main__":
     unittest.main()
