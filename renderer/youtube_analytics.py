@@ -229,7 +229,7 @@ def build_data_api_fallback_report(
         "",
         "## Why detailed Analytics is missing",
         "",
-        "The YouTube Analytics API is not enabled for the Google Cloud project used by this OAuth client. The refresh token and youtube.readonly scope worked; this fallback uses the enabled YouTube Data API to read current public counters. Retention, engaged views, watch time, shares, subscriber changes, and daily historical activity require the Analytics API.",
+        "The YouTube Analytics API request was rejected, so detailed historical Analytics could not be retrieved in this run. OAuth channel ownership and read-scope checks passed; inspect the exact API error below before changing Google Cloud settings. This fallback uses the YouTube Data API to read current public counters. Retention, engaged views, watch time, shares, subscriber changes, and daily historical activity require a successful Analytics query.",
         "",
         "Google Cloud API activation: https://console.developers.google.com/apis/api/youtubeanalytics.googleapis.com/overview",
         "",
@@ -312,14 +312,14 @@ def build_video_report_params(common: dict[str, str], video_ids: list[str]) -> d
     ids = list(dict.fromkeys(value for value in video_ids if value))
     if not ids:
         return None
-    # Pull all channel video rows once, then match them to the confirmed upload
-    # inventory. A long comma-separated video filter can return an empty set even
-    # when the channel has real daily Shorts views.
-    return {
+    params = {
         **common,
-        "dimensions": "video",
+        "filters": "video==" + ",".join(ids[:500]),
         "maxResults": "200",
     }
+    if len(ids) > 1:
+        params["dimensions"] = "video"
+    return params
 
 
 def append_summary(markdown: str) -> None:
