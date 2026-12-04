@@ -270,7 +270,7 @@ async function pollTikTokStatus(job) {
   const postId=status.postIds[0]||null;
   await pool.query(
     "UPDATE publish_results SET status=$1,external_id=COALESCE($2,external_id),public_url=NULL,error=$3,created_at=NOW() WHERE content_item_id=$4 AND destination_id=$5",
-    [finalStatus,postId,finalStatus==="failed"?(status.failReason||"TikTok rejected the post."):(finalStatus==="processing"?"TikTok status: "+status.status:null),job.itemId,job.destinationId]
+    [finalStatus,postId,finalStatus==="failed"?(status.failReason||"TikTok rejected the post."):null,job.itemId,job.destinationId]
   );
   if(finalStatus==="processing"&&Number(job.attempt||0)<9){
     await scheduleTikTokStatusCheck(job.workspaceId,job.itemId,job.destinationId,job.publishId,Number(job.attempt||0)+1);
