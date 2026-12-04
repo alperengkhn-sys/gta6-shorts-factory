@@ -53,12 +53,15 @@ Connecting a destination does not turn on automatic publication. The customer se
 
 - Reusable pipelines connect selected source connectors to selected publishing destinations.
 - Discovery can run manually or on configured 15, 30, 60, 360 or 1,440-minute intervals.
+- When a customer explicitly attests ownership/reuse rights for every source connector, the pipeline can automatically clear discovered items under that source-level declaration.
+- With automatic rendering enabled, rights-cleared items are scored and rendered when they meet the configured quality threshold.
+- With automatic publishing separately enabled and confirmed, completed renders are sent to the selected destinations; TikTok requires an additional creator-original/rights confirmation.
 - Source items are deduplicated by provider and stable external ID.
 - Job, render, publication and error states are visible in the dashboard.
 - Each content item and destination pair has a durable publication record. Blind automatic retries are disabled for publish jobs; an uncertain API outcome is flagged and requires the operator to check the social account before using the explicit retry action.
 - Performance feedback can be recorded and aggregated by platform for eligible plans.
 
-Scheduled pipelines automate discovery. In this release, rights evidence is still required for each item before rendering, and publication requires an explicit per-item action. The pipeline does not silently render or publicly publish every discovered item.
+Scheduled pipelines can automate discovery, quality-gated rendering and publication after the operator explicitly attests that all content from the selected sources is owned or licensed, enables auto-render, and separately authorizes auto-publishing. Manual imports and sources without a source-level rights attestation remain blocked until rights evidence is recorded for each item. Platform app review, account permissions and destination privacy settings still apply.
 
 ### License and secret protection
 
@@ -198,7 +201,7 @@ Do not advertise functionality that is not included in the shipped release:
 - Facebook Reels and LinkedIn publishing.
 - OAuth authorization-code consent screens for arbitrary third-party source APIs.
 - Multi-user/team roles and client portals.
-- Frame-by-frame semantic video understanding, batch multi-clip generation and fully automatic render/publication from scheduled discovery.
+- Full motion-aware/frame-by-frame semantic video understanding and automatic multi-clip batch generation. The current AI reviewer checks metadata; segment selection uses audio-activity heuristics.
 - Automatic social performance API polling. Performance feedback is currently entered through the application API.
 - TikTok webhook-based completion notifications; the worker polls the post status for a limited period.
 - Tamper-proof DRM.
