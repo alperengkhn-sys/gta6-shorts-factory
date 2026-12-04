@@ -434,6 +434,35 @@ async function route(req, res) {
     );
     return sendJson(res, result.rowCount ? 200 : 404, result.rowCount ? { item:result.rows[0] } : { error:"Item not found." });
   }
+  const feedbackMatch = path.match(/^\\/api\\/v1\\/items\\/([0-9a-f-]+)\\/feedback$/i);
+  if (method === "POST" && feedbackMatch) {
+    requireFeature(license,"learning_feedback");
+    const body=await readBody(req);
+    const item=await pool.query("SELECT id FROM content_items WHERE id=$1 AND workspace_id=$2",[feedbackMatch[1],workspaceId]);
+    if(!item.rowCount)return sendJson(res,404,{error:"Content item not found."});
+    const platform=String(body.platform||"").toLowerCase();
+    if(!["youtube","instagram","tiktok","facebook","linkedin"].includes(platform))return sendJson(res,400,{error:"Unsupported feedback platform."});
+    const views=Math.max(0,Math.floor(Number(body.views)||0));
+    const likes=Math.max(0,Math.floor(Number(body.likes)||0));
+    const comments=Math.max(0,Math.floor(Number(body.comments)||0));
+    const shares=Math.max(0,Math.floor(Number(body.shares)||0));
+    const watch=body.averageWatchSeconds==null?null:Math.max(0,Number(body.averageWatchSeconds)||0);
+    const retention=body.retentionPercent==null?null:Math.min(100,Math.max(0,Number(body.retentionPercent)||0));
+    const result=await pool.query(
+      "INSERT INTO performance_feedback(id,workspace_id,content_item_id,platform,views,likes,comments,shares,average_watch_seconds,retention_percent,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *",
+      [randomUUID(),workspaceId,feedbackMatch[1],platform,views,likes,comments,shares,watch,retention,String(body.notes||"").slice(0,1000)]
+    );
+    return sendJson(res,201,{feedback:result.rows[0]});
+  }
+  if(method==="GET"&&path==="/api/v1/feedback"){
+    requireFeature(license,"learning_feedback");
+    const result=await pool.query(
+      "SELECT platform,COUNT(*)::int AS records,SUM(views)::bigint AS views,SUM(likes)::bigint AS likes,ROUND(AVG(retention_percent),2) AS average_retention FROM performance_feedback WHERE workspace_id=$1 GROUP BY platform ORDER BY views DESC",
+      [workspaceId]
+    );
+    return sendJson(res,200,{performance:result.rows});
+  }
+
   const renderMatch = path.match(/^\/api\/v1\/items\/([0-9a-f-]+)\/render$/i);
   if (method === "POST" && renderMatch) {
     requireFeature(license, "video_render");
