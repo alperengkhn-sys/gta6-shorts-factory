@@ -87,7 +87,7 @@ def verify_permission_attestation(*, secret: str, job_id: str, source_url: str,
         if current.tzinfo is None:
             current = current.replace(tzinfo=dt.timezone.utc)
         if expiry <= current:
-            raise ValueError("Render attestation expiry has passed; publishing is blocked.")
+            raise ValueError("Source attestation has expired; publishing is blocked.")
     expected = make_permission_signature(
         secret, job_id, source_url, broadcaster_id, max_source_seconds, permission_expires_at,
         render_attempt,
