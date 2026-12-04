@@ -44,14 +44,14 @@ The women-creator lane checks six source-backed GTA VI Twitch candidates by thei
 
 ## Publishing batch
 
-The Worker runs **once daily at 04:00 UTC (07:00 Europe/Istanbul)**, after the Cloudflare D1 Free daily read quota reset. One daily batch targets **5–10 successful public YouTube uploads**, not merely 5–10 render attempts. It can try up to 50 candidates. Quality, visual-duplicate, permission, source and upload failures are replaced with the next eligible source. If fewer than five properly licensed and technically usable clips exist, the batch is marked underfilled rather than pretending the target was met. Deployments do not start extra production batches; the daily schedule is the only automatic trigger.
+The Worker runs **once daily at 04:00 UTC (07:00 Europe/Istanbul)**, after the Cloudflare D1 Free daily read quota reset. One daily batch publishes **as many eligible sources as pass every gate**, with no five-upload minimum and a 50-success safety ceiling. Quality, visual-duplicate, permission, source and upload failures are skipped and the next eligible source is tried. If no eligible source remains, the batch ends without fabricating an upload. Deployments do not start extra production batches; the daily schedule is the only automatic trigger.
 
 ## YouTube metadata and cover
 
-- Titles are based on the actual English source title, retain the specific event/topic, stay within 100 characters and do not append repeated VI RUSH/#Shorts template text. Generic or vague source titles are rejected instead of being disguised with filler.
+- Titles lead with the specific English clip topic (not a broadcaster reaction preface), stay within 100 characters and do not append repeated VI RUSH/#Shorts template text. Generic or vague source titles are rejected instead of being disguised with filler.
 - Descriptions use a short clip-specific summary, creator credit, the original Twitch source link and one concise channel prompt. The original title is not repeated as a separate filler line.
 - Tags are limited to the main GTA VI terms plus topic phrases detected from the source title; unrelated angle tags and broad keyword stuffing are excluded. Hashtags are limited to the GTA VI identifiers, at most one relevant topic hashtag and #Shorts.
-- The cover is selected from a sharp early gameplay frame. YouTube's `thumbnails.set` accepts the existing `youtube.upload` scope; when read scope is unavailable, the uploader keeps the 120-second processing buffer and then calls the thumbnail API instead of skipping the cover.
+- The cover is selected from a sharp early gameplay frame. The edit keeps gameplay visible through the final frame, uses only the small VI RUSH watermark, and omits the static end card and generic like/subscribe overlay to protect retention. YouTube's `thumbnails.set` accepts the existing `youtube.upload` scope; when read scope is unavailable, the uploader keeps the 120-second processing buffer and then calls the thumbnail API instead of skipping the cover.
 - Shorts custom thumbnail availability also depends on channel verification/eligibility and YouTube's current account workflow.
 
 ## Required configuration
@@ -75,7 +75,7 @@ The YouTube publisher requires `youtube.upload` for new video uploads. One share
 - `youtube.readonly` and `yt-analytics.readonly` enable channel verification and YouTube Analytics reports.
 - `youtube.force-ssl` enables the optional existing-video title, description and tag backfill. It is not required for new-video publishing.
 
-The Analytics workflow checks the actual granted scopes and confirms that the authorized account is `@VIRUSHGTA6` before attributing statistics. The manual `VI RUSH Existing Shorts Metadata Backfill` workflow checks the channel's actual uploads playlist, reads each original Twitch clip title, applies the same quality-filtered SEO builder used for new uploads, and only updates eligible YouTube snippet metadata. It never changes video files, privacy status, thumbnail, deletes or re-uploads existing videos. Use dry-run mode first; enable `apply_changes` only after reviewing the generated report. The refresh token must include all four scopes listed above.
+The Analytics workflow runs daily, checks the actual granted scopes and confirms that the authorized account is `@VIRUSHGTA6` before attributing statistics. The manual `VI RUSH Existing Shorts Metadata Backfill` workflow checks the channel's actual uploads playlist, reads each original Twitch clip title, applies the same quality-filtered SEO builder used for new uploads, and only updates eligible YouTube snippet metadata. It never changes video files, privacy status, thumbnail, deletes or re-uploads existing videos. Use dry-run mode first; enable `apply_changes` only after reviewing the generated report. The refresh token must include all four scopes listed above.
 
 ## Optional social destinations
 
