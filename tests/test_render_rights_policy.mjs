@@ -2,6 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { checkCurrentRenderRights } from "../src/render-rights-policy.mjs";
 
+function check(row, attempt = 3, nowMs = Date.now(), requestedMax = row?.max_source_seconds,
+               broadcasterId = row?.twitch_broadcaster_id) {
+  return checkCurrentRenderRights(row, attempt, requestedMax, broadcasterId, nowMs);
+}
+
 const validSnapshot = {
   job_status: "processing",
   render_attempts: 3,
@@ -23,14 +28,23 @@ const validSnapshot = {
   noncommercial_use: 0,
 };
 
+
+test("blocks a render whose requested source duration exceeds the live permission", () => {
+  assert.equal(check(validSnapshot, 3, Date.now(), 120).ok, false);
+});
+
+test("blocks a render if broadcaster identity no longer matches the rights record", () => {
+  assert.equal(check(validSnapshot, 3, Date.now(), 80, "another-broadcaster").ok, false);
+});
+
 test("permits a current, rights-cleared render immediately before upload", () => {
-  const result = checkCurrentRenderRights(validSnapshot, 3, Date.parse("2026-12-04T12:00:00Z"));
+  const result = check(validSnapshot, 3, Date.parse("2026-12-04T12:00:00Z"));
   assert.equal(result.ok, true);
   assert.equal(result.max_source_seconds, 80);
 });
 
 test("blocks a creator permission revoked during rendering", () => {
-  const result = checkCurrentRenderRights(
+  const result = check(
     { ...validSnapshot, permission_status: "revoked", youtube_allowed: 0 },
     3,
   );
@@ -39,7 +53,7 @@ test("blocks a creator permission revoked during rendering", () => {
 });
 
 test("blocks permission expiry during rendering", () => {
-  const result = checkCurrentRenderRights(
+  const result = check(
     { ...validSnapshot, permission_expires_at: "2026-12-04T11:59:00Z" },
     3,
     Date.parse("2026-12-04T12:00:00Z"),
@@ -49,13 +63,13 @@ test("blocks permission expiry during rendering", () => {
 });
 
 test("blocks stale attempts and jobs that are no longer processing", () => {
-  assert.equal(checkCurrentRenderRights(validSnapshot, 2).ok, false);
-  assert.equal(checkCurrentRenderRights({ ...validSnapshot, job_status: "failed" }, 3).ok, false);
+  assert.equal(check(validSnapshot, 2).ok, false);
+  assert.equal(check({ ...validSnapshot, job_status: "failed" }, 3).ok, false);
 });
 
 test("blocks missing audio evidence and commercial use under noncommercial basis", () => {
-  assert.equal(checkCurrentRenderRights({ ...validSnapshot, audio_rights_evidence: "" }, 3).ok, false);
-  assert.equal(checkCurrentRenderRights({
+  assert.equal(check({ ...validSnapshot, audio_rights_evidence: "" }, 3).ok, false);
+  assert.equal(check({
     ...validSnapshot,
     game_rights_basis: "rockstar_noncommercial_guidelines",
     noncommercial_use: 0,
@@ -63,6 +77,6 @@ test("blocks missing audio evidence and commercial use under noncommercial basis
 });
 
 test("blocks a source that is no longer small or GTA VI verified", () => {
-  assert.equal(checkCurrentRenderRights({ ...validSnapshot, twitch_creator_followers: 100001 }, 3).ok, false);
-  assert.equal(checkCurrentRenderRights({ ...validSnapshot, twitch_game_id: null }, 3).ok, false);
+  assert.equal(check({ ...validSnapshot, twitch_creator_followers: 100001 }, 3).ok, false);
+  assert.equal(check({ ...validSnapshot, twitch_game_id: null }, 3).ok, false);
 });
