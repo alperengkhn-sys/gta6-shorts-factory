@@ -960,7 +960,9 @@ async function dispatchRender(db,env,draftId,evidenceReference,authorizationConf
  // Uploaded or currently in-flight titles remain protected against duplicates.
  const duplicateTitle=await db.prepare("SELECT id FROM jobs WHERE lower(COALESCE(youtube_title,''))=lower(?) AND youtube_title IS NOT NULL AND id<>? AND (youtube_url IS NOT NULL OR youtube_status LIKE 'uploaded_%' OR status IN ('processing','ready')) LIMIT 1").bind(title,row.job_id).first();
  if(duplicateTitle)return {error:"Bu başlık daha önce kullanılmış; aynı başlıkla ikinci Short yüklenmeyecek."};
- const claim=await db.prepare("UPDATE jobs SET status='processing',batch_id=?,youtube_title=?,render_attempts=COALESCE(render_attempts,0)+1,last_error=NULL,dispatch_started_at=CURRENT_TIMESTAMP,editorial_note='Rights-cleared render dispatched to GitHub Actions.',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('queued_review','failed')").bind(batchId,title,row.job_id).run();
+ // Recheck title ownership inside the atomic UPDATE so concurrent dispatches
+ // cannot both pass the earlier read-only duplicate check.
+ const claim=await db.prepare("UPDATE jobs SET status='processing',batch_id=?,youtube_title=?,render_attempts=COALESCE(render_attempts,0)+1,last_error=NULL,dispatch_started_at=CURRENT_TIMESTAMP,editorial_note='Rights-cleared render dispatched to GitHub Actions.',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('queued_review','failed') AND NOT EXISTS(SELECT 1 FROM jobs existing WHERE lower(COALESCE(existing.youtube_title,''))=lower(?) AND existing.youtube_title IS NOT NULL AND existing.id<>jobs.id AND (existing.youtube_url IS NOT NULL OR existing.youtube_status LIKE 'uploaded_%' OR existing.status IN ('processing','ready')))").bind(batchId,title,row.job_id,title).run();
  if(Number(claim?.meta?.changes||0)===0){
   const current=await db.prepare("SELECT status FROM jobs WHERE id=?").bind(row.job_id).first();
   if(["processing","ready"].includes(current?.status))return{ok:true,already_exists:true,job_id:row.job_id,status:current.status};
