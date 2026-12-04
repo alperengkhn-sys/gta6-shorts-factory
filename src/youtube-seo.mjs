@@ -117,8 +117,7 @@ export function buildYouTubeMetadata({
   // Remove a broadcaster's reaction-style preface so the title leads with the
   // actual clip subject instead of the streamer's name or repeated game name.
   if (creator) {
-    const escapedCreator = creator.replace(/[.*+?^${}()|[\]\\]/g, "\\  const topic = getTopic(original);
-  const topicWords = topic.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];");
+    const escapedCreator = creator.replaceAll(".", "\\.");
     const creatorPreface = new RegExp(
       "^" + escapedCreator + "\\s+(?:on|reacts? to|reacting to|talks? about|speaks? about|says|thinks|asks? about)\\s+",
       "i"
