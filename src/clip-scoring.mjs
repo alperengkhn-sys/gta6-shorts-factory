@@ -9,7 +9,7 @@ const EVENT_GROUPS = [
 
 const MATURE_RISK = /\b(nsfw|not safe for work|stripper|strip club|stripclub|porn|sex|sexual|nude|naked|underwear|lingerie|pegging|stepbro|gone wild|bikini|pole dance|adult scene)\b/i;
 const MUNDANE = /\b(just running|running around|walking around|random driving|driving around|nothing happens|testing graphics|standing around|waiting in lobby)\b/i;
-const GENERIC = /^(?:(?:gta\s*(?:vi|6)|grand theft auto\s*(?:vi|6))\s*[:|—-]?\s*)?(?:gameplay|clip|highlight|moment|stream clip|gaming clip|random gameplay|reaction)$/i;
+const GENERIC = /^(?:(?:gta\s*(?:vi|6)|grand theft auto\s*(?:vi|6))\s*[:|—-]?\s*)?(?:gameplay(?: moment)?|clip|highlight|moment|stream clip|gaming clip|random gameplay|reaction)$/i;
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
