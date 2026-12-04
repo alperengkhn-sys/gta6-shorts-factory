@@ -25,6 +25,8 @@ on:
       - 'tests/test_streamer_priority.mjs'
       - 'src/clip-scoring.mjs'
       - 'tests/test_clip_scoring.mjs'
+      - 'src/clip-scoring.mjs'
+      - 'tests/test_clip_scoring.mjs'
       - 'src/render-batch-policy.mjs'
       - 'src/license-policy.mjs'
       - 'tests/test_license_policy.mjs'
@@ -99,6 +101,8 @@ jobs:
         run: node --test tests/test_streamer_priority.mjs
       - name: Test event-led source clip scoring
         run: node --test tests/test_clip_scoring.mjs
+      - name: Test event-led source clip scoring
+        run: node --test tests/test_clip_scoring.mjs
       - name: Check dashboard JavaScript syntax
         run: |
           node --input-type=module <<'NODE'
@@ -154,7 +158,10 @@ jobs:
           video = info["streams"][0]
           assert (video["width"], video["height"], video["codec_name"]) == (1080, 1920, "h264"), video
           duration = float(info["format"]["duration"])
-          assert 79.0 <= duration <= 81.0, duration
+          assert 44.0 <= duration <= 46.0, duration
+          analysis = json.load(open("render-analysis.json", encoding="utf-8"))
+          assert analysis["highlight_selection"]["source_window_limit_seconds"] == 45.0
+          assert analysis["ai_voiceover_added"] is False
           PY
           test -s render-analysis.json
           test -s short-cover.jpg
