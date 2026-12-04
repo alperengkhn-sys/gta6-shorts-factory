@@ -19,3 +19,25 @@ test("custom API adapter refuses redirects", async () => {
   const fakeFetch = async () => new Response("", { status: 302, headers: { location: "https://elsewhere.example" } });
   await assert.rejects(() => fetchHttpJson({ url: "https://example.com/api" }, "", fakeFetch), /Redirects are blocked/);
 });
+
+test("custom API adapter obtains a customer OAuth2 client-credentials token", async () => {
+  const calls = [];
+  const fakeFetch = async (url, options = {}) => {
+    calls.push({ url:String(url), method:options.method || "GET", headers:options.headers || {} });
+    if (String(url).includes("/oauth/token")) {
+      return new Response(JSON.stringify({ access_token:"temporary-token", token_type:"Bearer", expires_in:3600 }), { status:200 });
+    }
+    assert.equal(options.headers.Authorization, "Bearer temporary-token");
+    return new Response(JSON.stringify({ items:[{ id:"oauth-1", title:"OAuth source", url:"https://example.com/watch/1" }] }), { status:200 });
+  };
+  const items = await fetchHttpJson({
+    url:"https://example.com/api/items",
+    token_url:"https://example.com/oauth/token",
+    auth_type:"oauth2_client_credentials",
+    scope:"videos.read",
+    items_path:"items"
+  }, { client_id:"customer-client", client_secret:"customer-secret" }, fakeFetch);
+  assert.equal(items[0].externalId,"oauth-1");
+  assert.equal(calls.length,2);
+  assert.match(calls[0].url,/oauth\\/token/);
+});
