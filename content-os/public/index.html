@@ -39,7 +39,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#b8c5d9}.empty{padding:25px
 <body>
 <header>
   <div><div class="logo">VI RUSH <span>CONTENT OS</span></div><div class="sub">Self-hosted content automation platform</div></div>
-  <div class="inline"><span id="accountState" class="pill">Not connected</span><button id="logout" class="secondary hidden">Sign out</button></div>
+  <div class="inline"><select id="workspaceSelect" class="hidden" aria-label="Workspace"></select><button id="newWorkspace" class="secondary hidden">New client</button><span id="accountState" class="pill">Not connected</span><button id="logout" class="secondary hidden">Sign out</button></div>
 </header>
 <main>
   <section id="loginPanel" class="panel" style="max-width:480px;margin:8vh auto">
@@ -150,7 +150,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#b8c5d9}.empty{padding:25px
 <script>
 const $ = id => document.getElementById(id);
 const api = async (path, options={}) => {
-  const response = await fetch(path,{credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})},...options});
+  const response = await fetch(path,{credentials:"same-origin",headers:{"Content-Type":"application/json","X-Workspace-ID":(localStorage.getItem("vrcos_workspace")||""),...(options.headers||{})},...options});
   const data = await response.json().catch(()=>({}));
   if(!response.ok) throw new Error(data.error || data.reason || ("HTTP "+response.status));
   return data;
