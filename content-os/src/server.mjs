@@ -171,7 +171,8 @@ async function createJob({ workspaceId, pipelineId = null, itemId = null, type, 
     [id, workspaceId, pipelineId, itemId, type, stage, JSON.stringify(output)]
   );
   await queue.add(type, { jobId: id, workspaceId, pipelineId, itemId, output, ...output }, {
-    jobId: id, attempts: 3, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: 500, removeOnFail: 1000
+    jobId: id, attempts: type === "publish_item" ? 1 : 3,
+    backoff: { type: "exponential", delay: 5000 }, removeOnComplete: 500, removeOnFail: 1000
   });
   return id;
 }
