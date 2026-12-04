@@ -126,6 +126,7 @@ export async function initDb() {
       external_id TEXT,
       public_url TEXT,
       error TEXT,
+      last_job_id UUID,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE(content_item_id, destination_id)
     );
@@ -152,6 +153,7 @@ export async function initDb() {
     CREATE INDEX IF NOT EXISTS idx_publish_results_item ON publish_results(content_item_id);
   `);
   await pool.query("ALTER TABLE pipelines ADD COLUMN IF NOT EXISTS last_scheduled_at TIMESTAMPTZ");
+  await pool.query("ALTER TABLE publish_results ADD COLUMN IF NOT EXISTS last_job_id UUID");
   const migrationClient = await pool.connect();
   try {
     await migrationClient.query("BEGIN");
