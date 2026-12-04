@@ -59,6 +59,7 @@ services:
       - contentos_data:/app/data
       - contentos_media:/app/media
       - contentos_tmp:/app/tmp
+      - /etc/machine-id:/host-machine-id:ro
     depends_on:
       postgres:
         condition: service_healthy
