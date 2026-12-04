@@ -10,7 +10,8 @@ import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { pool, initDb, getSetting } from "./db.mjs";
 import { decryptSecret, assertPublicHttpsUrl } from "./security.mjs";
 import { LicenseClient } from "./licensing/client.mjs";
-import { normalizePlan } from "./plans.mjs";
+import { PLANS, normalizePlan, hasFeature } from "./plans.mjs";
+import { destinationById } from "./publishing/catalog.mjs";
 import { buildInstallationFingerprint } from "./licensing/identity.mjs";
 import { discoverWithConnector } from "./connectors/runner.mjs";
 import { scoreContent, buildPlatformVariant } from "./pipeline/engine.mjs";
@@ -48,6 +49,30 @@ async function assertActiveInstallationLicense() {
   return result;
 }
 const analysisQueue = new Queue(queueName, { connection: redis });
+
+async function createWorkerJob({ workspaceId, pipelineId = null, itemId = null, type, stage, output = {}, licensePlan }) {
+  const planKey = normalizePlan(licensePlan);
+  if (!planKey || !PLANS[planKey]) throw new Error("A valid plan is required for automatic pipeline work.");
+  const quota = PLANS[planKey].limits.monthlyJobs;
+  const usage = await pool.query(
+    "SELECT COUNT(*)::int AS n FROM jobs WHERE workspace_id=$1 AND created_at >= date_trunc('month',NOW()) AND type <> 'poll_tiktok_status'",
+    [workspaceId]
+  );
+  if (Number(usage.rows[0]?.n || 0) >= quota) return { queued:false, reason:"monthly_job_limit_reached" };
+  const id = randomUUID();
+  await pool.query(
+    "INSERT INTO jobs(id,workspace_id,pipeline_id,content_item_id,type,status,stage,output) VALUES($1,$2,$3,$4,$5,'queued',$6,$7::jsonb)",
+    [id,workspaceId,pipelineId,itemId,type,stage,JSON.stringify(output)]
+  );
+  await analysisQueue.add(type,{jobId:id,workspaceId,pipelineId,itemId,output,...output,licensePlan:planKey},{
+    jobId:id,
+    attempts:type==="publish_item"?1:3,
+    backoff:{type:"exponential",delay:5000},
+    removeOnComplete:500,
+    removeOnFail:1000
+  });
+  return { queued:true, jobId:id };
+}
 const s3 = new S3Client({
   region: process.env.S3_REGION || "auto",
   endpoint: process.env.S3_ENDPOINT || undefined,
