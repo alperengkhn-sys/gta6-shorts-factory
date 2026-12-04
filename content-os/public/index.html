@@ -56,7 +56,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#b8c5d9}.empty{padding:25px
     <div class="layout">
       <nav>
         <button class="active" data-view="overview">Overview</button>
-        <button data-view="sources">Source connectors</button>
+        <button data-view="sources">Source connectors</button><button data-view="brands">Brands</button>
         <button data-view="destinations">Publishing accounts</button>
         <button data-view="pipelines">Automation pipelines</button>
         <button data-view="library">Content library</button>
@@ -86,6 +86,14 @@ pre{white-space:pre-wrap;word-break:break-word;color:#b8c5d9}.empty{padding:25px
           <div class="panel"><div class="inline" style="justify-content:space-between"><h2>Connected sources</h2><button id="loadSources" class="secondary">Refresh</button></div><div id="sourceList" class="empty">Loading sources…</div></div>
         </section>
 
+        <section class="view" id="view-brands">
+          <h1>Brand studio</h1><p class="muted">Manage channel identities and upload transparent watermark artwork. Rendered videos can apply the selected brand mark.</p>
+          <div class="panel">
+            <h2>Create a brand</h2><div class="fieldrow"><div><label>Brand name</label><input id="brandName" placeholder="Your brand"></div><div><label>Social handle</label><input id="brandHandle" placeholder="@yourbrand"></div></div>
+            <div class="actions"><button id="createBrand" class="primary">Create brand</button></div><div id="brandMessage" class="notice hidden"></div>
+          </div>
+          <div class="panel"><h2>Your brands</h2><div id="brandList" class="empty">Loading brands…</div></div>
+        </section>
         <section class="view" id="view-destinations">
           <h1>Publishing accounts</h1><p class="muted">Bring your own platform credentials. Each network keeps its own permissions and API approval status.</p>
           <div class="panel">
@@ -126,7 +134,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#b8c5d9}.empty{padding:25px
             <div class="fieldrow"><div><label>Title</label><input id="itemTitle" placeholder="Source title"></div><div><label>Creator / owner</label><input id="itemCreator" placeholder="Creator name"></div></div>
             <label>Description</label><textarea id="itemDescription"></textarea><div class="actions"><button id="importItem" class="primary">Import to library</button></div><div id="itemMessage" class="notice hidden"></div>
           </div>
-          <div class="panel"><div class="inline" style="justify-content:space-between"><h2>Content items</h2><button class="secondary" id="loadItems">Refresh</button></div><div id="itemList" class="empty">Loading content…</div></div>
+          <div class="panel"><div class="inline" style="justify-content:space-between"><h2>Content items</h2><button class="secondary" id="loadItems">Refresh</button></div><label>Brand watermark to apply when rendering</label><select id="renderBrandId"><option value="">No watermark</option></select><div id="itemList" class="empty">Loading content…</div></div>
         </section>
 
         <section class="view" id="view-jobs">
@@ -154,7 +162,7 @@ const jsonField = id => { try{return JSON.parse($(id).value||"{}")}catch{throw n
 function navigate(name){document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));$("view-"+name).classList.add("active");document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===name));loadView(name).catch(e=>toast(e.message,true));}
 async function loadView(name){
  if(name==="overview"){await loadAnalytics();await loadJobs(true)}
- if(name==="sources") await loadSources();
+ if(name==="sources") await loadSources();\n if(name==="brands") await loadBrands();
  if(name==="destinations") await loadDestinations();
  if(name==="pipelines") await loadPipelines();
  if(name==="library") await loadItems();
@@ -173,6 +181,26 @@ async function loadSources(){const d=await api("/api/v1/connectors");$("sourceLi
 async function addSource(){try{const d=await api("/api/v1/connectors",{method:"POST",body:JSON.stringify({type:$("sourceType").value,name:$("sourceName").value,config:jsonField("sourceConfig"),credentials:jsonField("sourceCredentials")})});note("sourceMessage","Connected. Test returned "+d.test.sampleCount+" source item(s).");await loadSources();}catch(e){note("sourceMessage",e.message,true)}}
 async function syncSource(id){try{const d=await api("/api/v1/connectors/"+id+"/sync",{method:"POST",body:"{}"});toast("Discovery job queued: "+d.jobId);await loadJobs(true)}catch(e){toast(e.message,true)}}
 async function deleteSource(id){if(!confirm("Remove this source connector?"))return;try{await api("/api/v1/connectors/"+id,{method:"DELETE"});await loadSources()}catch(e){toast(e.message,true)}}
+async function loadBrands(){
+ const d=await api("/api/v1/brands");
+ const select=$("renderBrandId");
+ if(select)select.innerHTML='<option value="">No watermark</option>'+d.brands.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("");
+ $("brandList").innerHTML=d.brands.length?d.brands.map(x=>'<div class="row"><div><b>'+esc(x.name)+'</b><div class="item-meta">'+esc(x.handle||"")+' · '+esc(x.id)+'</div><div class="item-meta">'+(x.settings?.watermark_path?"Watermark installed":"No watermark uploaded")+'</div></div><div><input type="file" id="watermark-'+esc(x.id)+'" accept="image/png,image/jpeg,image/webp" style="max-width:230px"><button class="secondary" onclick="uploadWatermark(\''+esc(x.id)+'\')">Upload watermark</button></div></div>').join(""):'<div class="empty">No brands created yet.</div>';
+}
+async function createBrand(){
+ try{const d=await api("/api/v1/brands",{method:"POST",body:JSON.stringify({name:$("brandName").value,handle:$("brandHandle").value})});note("brandMessage","Brand created: "+d.brand.id);await loadBrands();}
+ catch(e){note("brandMessage",e.message,true)}
+}
+async function uploadWatermark(id){
+ const file=$("watermark-"+id).files[0];
+ if(!file){toast("Choose a PNG, JPEG or WebP watermark first.",true);return}
+ try{
+  const response=await fetch("/api/v1/brands/"+id+"/watermark",{method:"POST",credentials:"same-origin",headers:{"Content-Type":file.type},body:file});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
+  toast("Watermark uploaded.");await loadBrands();
+ }catch(e){toast(e.message,true)}
+}
 async function loadDestinations(){const d=await api("/api/v1/destinations");$("destinationList").innerHTML=d.destinations.length?d.destinations.map(x=>'<div class="row"><div><b>'+esc(x.name)+'</b><div class="item-meta">'+esc(x.platform)+' · '+esc(x.id)+'</div></div><span class="pill good">'+esc(x.status)+'</span></div>').join(""):'<div class="empty">No publishing accounts connected.</div>';}
 async function addDestination(){try{const d=await api("/api/v1/destinations",{method:"POST",body:JSON.stringify({platform:$("destinationPlatform").value,name:$("destinationName").value,config:jsonField("destinationConfig"),credentials:jsonField("destinationCredentials")})});note("destinationMessage","Publishing account saved: "+d.destination.name);await loadDestinations();}catch(e){note("destinationMessage",e.message,true)}}
 async function loadPipelines(){const d=await api("/api/v1/pipelines");$("pipelineList").innerHTML=d.pipelines.length?d.pipelines.map(x=>'<div class="row"><div><b>'+esc(x.name)+'</b><div class="item-meta">'+x.connector_ids.length+' source(s) · '+x.destination_ids.length+' destination(s) · '+esc(x.id)+'</div></div><button class="primary" onclick="runPipeline(\''+esc(x.id)+'\')">Run discovery</button></div>').join(""):'<div class="empty">No pipelines created yet.</div>';}
@@ -180,7 +208,7 @@ async function createPipeline(){try{const ids=x=>x.split(",").map(t=>t.trim()).f
 async function runPipeline(id){try{const d=await api("/api/v1/pipelines/"+id+"/run",{method:"POST",body:"{}"});toast(d.jobs.length+" source discovery job(s) queued.");await loadJobs(true)}catch(e){toast(e.message,true)}}
 async function importItem(){try{const d=await api("/api/v1/items",{method:"POST",body:JSON.stringify({sourceUrl:$("itemUrl").value,title:$("itemTitle").value,creatorName:$("itemCreator").value,description:$("itemDescription").value})});note("itemMessage","Imported source item: "+d.item.id);await loadItems()}catch(e){note("itemMessage",e.message,true)}}
 async function rightsItem(id){const evidence=prompt("Enter the permission/license record URL or other evidence reference for this exact source:");if(!evidence)return;try{await api("/api/v1/items/"+id+"/rights",{method:"POST",body:JSON.stringify({rightsStatus:"cleared",rightsEvidence:evidence,confirmOwnership:true})});toast("Rights record saved.");await loadItems()}catch(e){toast(e.message,true)}}
-async function renderItem(id){try{const start=prompt("Optional clip start in seconds (leave blank for automatic active section):","");const duration=prompt("Optional clip length in seconds (20–60 recommended; leave blank for automatic):","");const options={};if(start!==null&&start.trim()!==""&&duration!==null&&duration.trim()!==""){options.startSeconds=Number(start);options.durationSeconds=Number(duration);}const d=await api("/api/v1/items/"+id+"/render",{method:"POST",body:JSON.stringify(options)});toast("Render job queued: "+d.jobId);await loadJobs(true)}catch(e){toast(e.message,true)}}
+async function renderItem(id){try{const start=prompt("Optional clip start in seconds (leave blank for automatic active section):","");const duration=prompt("Optional clip length in seconds (20–60 recommended; leave blank for automatic):","");const options={};if(start!==null&&start.trim()!==""&&duration!==null&&duration.trim()!==""){options.startSeconds=Number(start);options.durationSeconds=Number(duration);}options.brandId=$("renderBrandId")?.value||"";const d=await api("/api/v1/items/"+id+"/render",{method:"POST",body:JSON.stringify(options)});toast("Render job queued: "+d.jobId);await loadJobs(true)}catch(e){toast(e.message,true)}}
 async function publishItem(id){const selected=[...document.querySelectorAll("[data-dest]:checked")].map(x=>x.value);if(!selected.length){toast("Choose at least one publishing account.",true);return;}if(!confirm("Publish this source to the selected accounts? Confirm that you own or have rights to this content."))return;try{const d=await api("/api/v1/items/"+id+"/publish",{method:"POST",body:JSON.stringify({destinationIds:selected,userConsent:true})});toast(d.jobs.length+" publishing job(s) queued.");await loadJobs(true)}catch(e){toast(e.message,true)}}
 async function uploadVideo(){
  const file=$("videoFile").files[0];
@@ -200,7 +228,7 @@ async function loadJobs(quiet=false){const d=await api("/api/v1/jobs");const htm
 async function loadAnalytics(){const d=await api("/api/v1/analytics");const m=d.metrics;$("analytics").innerHTML=Object.entries(m).map(([k,v])=>'<div class="stat">'+esc(k.replaceAll("_"," "))+'<b>'+esc(v)+'</b></div>').join("");$("stats").innerHTML=[["Sources",m.content_items],["Rights cleared",m.rights_cleared],["Rendered",m.rendered],["Published",m.published]].map(x=>'<div class="stat">'+esc(x[0])+'<b>'+esc(x[1])+'</b></div>').join("");}
 $("loginBtn").addEventListener("click",authenticate);$("password").addEventListener("keydown",e=>{if(e.key==="Enter")authenticate()});$("activateBtn").addEventListener("click",activateLicense);$("logout").addEventListener("click",async()=>{await api("/api/v1/auth/logout",{method:"POST",body:"{}"});location.reload()});
 document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.view)));document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.goto)));
-$("addSource").addEventListener("click",addSource);$("loadSources").addEventListener("click",loadSources);$("addDestination").addEventListener("click",addDestination);$("createPipeline").addEventListener("click",createPipeline);$("importItem").addEventListener("click",importItem);$("uploadVideo").addEventListener("click",uploadVideo);$("loadItems").addEventListener("click",loadItems);$("loadJobs").addEventListener("click",()=>loadJobs());$("refreshAll").addEventListener("click",()=>loadView("overview"));
+$("addSource").addEventListener("click",addSource);$("createBrand").addEventListener("click",createBrand);$("loadSources").addEventListener("click",loadSources);$("addDestination").addEventListener("click",addDestination);$("createPipeline").addEventListener("click",createPipeline);$("importItem").addEventListener("click",importItem);$("uploadVideo").addEventListener("click",uploadVideo);$("loadItems").addEventListener("click",loadItems);$("loadJobs").addEventListener("click",()=>loadJobs());$("refreshAll").addEventListener("click",()=>loadView("overview"));
 $("sourceType").addEventListener("change",()=>{const type=$("sourceType").value;const examples={rss:['{"feed_url":"https://example.com/feed.xml"}','{}'],http_json:['{"url":"https://api.example.com/items","items_path":"data","id_path":"id","title_path":"title","url_path":"url","auth_type":"bearer"}','{"api_secret":""}'],twitch:['{"broadcaster_id":"123456","limit":50}','{"client_id":"","client_secret":""}'],youtube:['{"playlist_id":"PL...","limit":50}','{"api_key":""}']};$("sourceConfig").value=examples[type][0];$("sourceCredentials").value=examples[type][1];});
 $("destinationPlatform").addEventListener("change",()=>{const type=$("destinationPlatform").value;const values={youtube:['{"privacy":"private"}','{"client_id":"","client_secret":"","refresh_token":""}'],instagram:['{}','{"user_id":"","access_token":"","api_version":"vXX.0"}'],tiktok:['{"privacy_level":"SELF_ONLY"}','{"access_token":"","verified_url_prefix":"https://media.example.com/"}']};$("destinationConfig").value=values[type][0];$("destinationCredentials").value=values[type][1];});
 api("/api/v1/auth/me").then(()=>{$("loginPanel").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");$("accountState").textContent="Connected";loadLicense().then(()=>loadView("overview"));}).catch(()=>{});
