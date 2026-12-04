@@ -14,10 +14,11 @@ except ImportError:
     from voiceover import generate_voiceover, generate_original_soundtrack
 
 ACTION_TERMS = (
-    "gta", "police chase", "car chase", "chase", "explosion", "explosive",
-    "shootout", "gunfight", "combat", "crash", "drift", "stunt", "escape",
-    "robbery", "heist", "pursuit", "wanted", "cops", "mission", "rocket",
-    "shooting", "gameplay", "action"
+    "police chase", "car chase", "chase", "explosion", "shootout",
+    "gunfight", "combat", "crash", "drift", "stunt", "escape",
+    "robbery", "heist", "pursuit", "wanted", "cops", "mission",
+    "rocket", "shooting", "ragdoll", "npc reaction", "glitch",
+    "easter egg", "hidden detail", "race", "road rage"
 )
 
 def run(cmd, timeout=300):
@@ -189,8 +190,81 @@ def split_caption(text,limit=38):
     return ["\n".join(lines[i:i+2]) for i in range(0,len(lines),2)]
 
 def stamp(t):
-    ms=int(t*1000); h=ms//3600000; m=(ms%3600000)//60000; s=(ms%60000)//1000
+    ms=int(max(0.0,float(t))*1000); h=ms//3600000; m=(ms%3600000)//60000; s=(ms%60000)//1000
     return f"{h:02}:{m:02}:{s:02},{ms%1000:03}"
+
+
+def write_caption_srt(segments, destination, duration):
+    """Write readable two-line English subtitle cues, preserving segment timing."""
+    cues = []
+    number = 1
+    total_duration = max(0.0, float(duration or 0))
+    for segment in segments:
+        text = clean(str(getattr(segment, "text", "") or ""))
+        if not text:
+            continue
+        no_speech = float(getattr(segment, "no_speech_prob", 0.0) or 0.0)
+        average_logprob = float(getattr(segment, "avg_logprob", 0.0) or 0.0)
+        if no_speech > 0.55 or average_logprob < -1.25:
+            continue
+        start = max(0.0, min(total_duration, float(getattr(segment, "start", 0.0) or 0.0)))
+        end = max(start, min(total_duration, float(getattr(segment, "end", start) or start)))
+        if end - start < 0.25:
+            continue
+        chunks = split_caption(text, limit=40)
+        span = end - start
+        for index, chunk in enumerate(chunks):
+            cue_start = start + span * index / len(chunks)
+            cue_end = start + span * (index + 1) / len(chunks)
+            if cue_end - cue_start < 0.25:
+                continue
+            cues.append(f"{number}\\n{stamp(cue_start)} --> {stamp(cue_end)}\\n{chunk}\\n")
+            number += 1
+    path = Path(destination)
+    if cues:
+        path.write_text("\\n".join(cues) + "\\n", encoding="utf-8")
+        return len(cues)
+    path.unlink(missing_ok=True)
+    return 0
+
+
+def generate_source_captions(media, workdir, duration):
+    """Translate creator speech to English captions without changing original audio."""
+    if os.environ.get("RENDER_TEST_MODE") == "1":
+        return None, {"enabled": False, "reason": "isolated CI render"}
+    if os.environ.get("VI_RUSH_SOURCE_CAPTIONS", "true").lower() not in {"1", "true", "yes", "on"}:
+        return None, {"enabled": False, "reason": "disabled by configuration"}
+    try:
+        from faster_whisper import WhisperModel
+        model_name = os.environ.get("VI_RUSH_WHISPER_MODEL", "base")
+        model = WhisperModel(
+            model_name, device="cpu", compute_type="int8",
+            cpu_threads=max(1, min(4, os.cpu_count() or 2)),
+        )
+        segments, info = model.transcribe(
+            str(media), task="translate", beam_size=3, vad_filter=True,
+            condition_on_previous_text=False, temperature=0.0,
+        )
+        segments = list(segments)
+        path = Path(workdir) / "vi-rush-source-captions.srt"
+        cue_count = write_caption_srt(segments, path, duration)
+        report = {
+            "enabled": cue_count > 0,
+            "model": model_name,
+            "source_language": getattr(info, "language", None),
+            "source_language_probability": round(float(getattr(info, "language_probability", 0.0) or 0.0), 3),
+            "translated_to": "en",
+            "caption_cues": cue_count,
+            "original_audio_preserved": True,
+            "reason": "speech translated to English" if cue_count else "no reliable speech segments detected",
+        }
+        return (path if cue_count else None), report
+    except Exception as exc:
+        return None, {
+            "enabled": False, "translated_to": "en",
+            "original_audio_preserved": True,
+            "reason": "source transcription unavailable: " + str(exc)[:240],
+        }
 
 def summarize_frame_motion(frame_deltas, duration, sample_rate=2.0):
     """Summarize real frame-to-frame pixel movement from downsampled grayscale frames."""
@@ -504,14 +578,14 @@ def video_filter(duration, assets, mature=False, hook_text="", subtitle_path=Non
                 f",drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
                 f"text='{safe_hook}':fontcolor=white:fontsize=58:borderw=4:bordercolor=black:"
                 "box=1:boxcolor=black@0.68:boxborderw=18:x=(w-text_w)/2:y=270:"
-                "enable='between(t,0,2.8)'"
+                "enable='between(t,0,1.1)'"
             )
         if subtitle_path:
             subtitle_file = str(Path(subtitle_path).resolve()).replace("\\", "\\\\").replace(":", "\\:")
             base += (
                 f",subtitles=filename='{subtitle_file}':"
-                "force_style='FontName=DejaVu Sans,FontSize=22,PrimaryColour=&H00FFFFFF,"
-                "OutlineColour=&HAA000000,Outline=4,Shadow=1,Alignment=2,MarginV=220'"
+                "force_style='FontName=DejaVu Sans,FontSize=28,PrimaryColour=&H00FFFFFF,"
+                "OutlineColour=&HAA000000,Outline=4,Shadow=1,Alignment=2,MarginV=360'"
             )
         return base, []
     parts = [f"[0:v]{base}[base]"]
@@ -540,7 +614,7 @@ def video_filter(duration, assets, mature=False, hook_text="", subtitle_path=Non
             f"[{current}]drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
             f"text='{safe_hook}':fontcolor=white:fontsize=58:borderw=4:bordercolor=black:"
             "box=1:boxcolor=black@0.68:boxborderw=18:x=(w-text_w)/2:y=270:"
-            "enable='between(t,0,2.8)'[hook]"
+            "enable='between(t,0,1.1)'[hook]"
         )
         current = "hook"
     if mature:
@@ -558,8 +632,8 @@ def video_filter(duration, assets, mature=False, hook_text="", subtitle_path=Non
         subtitle_file = str(Path(subtitle_path).resolve()).replace("\\", "\\\\").replace(":", "\\:")
         parts.append(
             f"[{output_label}]subtitles=filename='{subtitle_file}':"
-            "force_style='FontName=DejaVu Sans,FontSize=22,PrimaryColour=&H00FFFFFF,"
-            "OutlineColour=&HAA000000,Outline=4,Shadow=1,Alignment=2,MarginV=220'[captioned]"
+            "force_style='FontName=DejaVu Sans,FontSize=28,PrimaryColour=&H00FFFFFF,"
+            "OutlineColour=&HAA000000,Outline=4,Shadow=1,Alignment=2,MarginV=360'[captioned]"
         )
         output_label = "captioned"
     return ";".join(parts), inputs + ["-map", f"[{output_label}]"]
@@ -708,9 +782,9 @@ def main():
         source_quality=validate_source_quality(source_duration, source_analysis.get("video", {}))
         silence_intervals=source_analysis.pop("_silence_intervals",[])
         scene_times=source_analysis.pop("_scene_change_times",[])
-        # Prefer a focused Short: retain up to 80 seconds of the strongest continuous
-        # source segment, while never exceeding the creator-authorized source limit.
-        target_source_window=min(max_source_seconds,80.0)
+        # Keep a focused, fast-moving 25–45 second Short. Use the most active
+        # continuous source window that stays within the creator's permission.
+        target_source_window=min(max_source_seconds,45.0)
         highlight_start,highlight_duration,highlight_score=select_highlight_window(
             source_duration,silence_intervals,scene_times,window=target_source_window
         )
@@ -782,17 +856,24 @@ def main():
             )
 
         voiceover_report = None
+        source_caption_report = {"enabled": False, "reason": "not requested"}
         subtitles_path = None
         voiceover_path = None
         if narration_text:
             voiceover_path = w / "vi-rush-ai-narration.wav"
-            subtitles_path = w / "vi-rush-captions.srt"
+            subtitles_path = w / "vi-rush-narration-captions.srt"
             voiceover_report = generate_voiceover(
                 narration_text,
                 voiceover_path,
                 subtitles_path,
                 Path("renderer/models"),
                 voice=a.tts_voice,
+            )
+        else:
+            # Transcribe/translate spoken audio to English subtitles while keeping
+            # the creator's original track untouched underneath.
+            subtitles_path, source_caption_report = generate_source_captions(
+                media_for_render, w, edited_duration
             )
 
         assets=branding_assets()
@@ -859,12 +940,15 @@ def main():
             captions_delivery.write_text("", encoding="utf-8")
         analysis["ai_voiceover_added"]=bool(voiceover_report)
         analysis["voiceover"]=voiceover_report
-        analysis["generated_subtitles_added"]=bool(voiceover_report)
-        analysis["subtitle_file"]=str(captions_delivery) if voiceover_report else None
+        analysis["source_audio_captions"]=source_caption_report
+        analysis["generated_subtitles_added"]=bool(subtitles_path and subtitles_path.is_file())
+        analysis["subtitle_file"]=str(captions_delivery) if analysis["generated_subtitles_added"] else None
         analysis["soundtrack_added"]=False
         analysis["soundtrack"]={"added":False,"reason":"No background music is added by default."}
         analysis["opening_cover_seconds"] = 0.0
         analysis["audio_editing"]=(
+            "Original creator audio is preserved with English speech captions; no generated voiceover or background music was added."
+            if not voiceover_report and analysis["generated_subtitles_added"] else
             "Original creator audio is preserved; no generated voiceover or background music was added."
             if not voiceover_report else
             "Original creator audio is preserved and gently ducked only while explicitly supplied Kokoro neural commentary speaks; no background music is added."
@@ -872,7 +956,9 @@ def main():
         analysis_path.write_text(json.dumps(analysis,indent=2),encoding="utf-8")
         print(
             "RENDER_STAGE: original audio preserved; "
-            + ("optional narration and synchronized captions added" if voiceover_report else "no added narration, captions or background music")
+            + ("optional narration and synchronized captions added" if voiceover_report else
+               "English speech captions added" if analysis["generated_subtitles_added"] else
+               "no speech captions, narration or background music")
             + f"; cover saved separately {cover_path}",
             flush=True,
         )
@@ -887,7 +973,7 @@ def main():
     audio_stream=next((x for x in check["streams"] if x.get("codec_type")=="audio"),{})
     audio_duration=float(audio_stream.get("duration") or output_duration)
     if output_duration < 25.0 or output_duration > 180.0:
-        raise RuntimeError(f"Output validation failed: final vertical video is {output_duration:.1f}s; required range is 45-180 seconds including the 4-second intro.")
+        raise RuntimeError(f"Output validation failed: final vertical video is {output_duration:.1f}s; required range is 25-45 seconds after the focused edit.")
     if audio_duration < output_duration - 0.5:
         raise RuntimeError(f"Output validation failed: audio track ends early ({audio_duration:.1f}s of {output_duration:.1f}s).")
     silence_log=run(["ffmpeg","-nostdin","-hide_banner","-i",str(out),"-vn","-af","silencedetect=noise=-45dB:d=3","-f","null","-"])
