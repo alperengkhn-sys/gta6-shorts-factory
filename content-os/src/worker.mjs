@@ -13,6 +13,7 @@ import { discoverWithConnector } from "./connectors/runner.mjs";
 import { scoreContent } from "./pipeline/engine.mjs";
 import { reviewMetadata } from "./ai/reviewer.mjs";
 import { publishToPlatform } from "./publishing/index.mjs";
+import { parseSilenceIntervals, chooseActiveSegment } from "./media/segment-selector.mjs";
 
 const execFileAsync = promisify(execFile);
 const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
@@ -120,10 +121,26 @@ async function renderItem(job) {
   const sourcePath = join(workdir, files[0]);
   const sourceStats = await stat(sourcePath);
   if (sourceStats.size < 100000) throw new Error("Downloaded source is unexpectedly small.");
+  const probe = await execFileAsync("ffprobe", ["-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",sourcePath], { timeout:30000, maxBuffer:1024*1024 });
+  const sourceDuration = Number(String(probe.stdout || "").trim());
+  if (!Number.isFinite(sourceDuration) || sourceDuration <= 0) throw new Error("Could not determine source video duration.");
+  let segment = null;
+  if (Number.isFinite(Number(job.startSeconds)) && Number.isFinite(Number(job.durationSeconds)) && Number(job.durationSeconds) > 0) {
+    segment = { startSeconds:Math.max(0,Math.min(sourceDuration-1,Number(job.startSeconds))), durationSeconds:Math.max(1,Math.min(90,Number(job.durationSeconds),sourceDuration-Number(job.startSeconds))), method:"manual_trim" };
+  } else {
+    let silenceLog = "";
+    try {
+      const scan = await execFileAsync("ffmpeg", ["-hide_banner","-i",sourcePath,"-vn","-af","silencedetect=noise=-36dB:d=0.6","-f","null","-"], { timeout:12*60*1000, maxBuffer:8*1024*1024 });
+      silenceLog = String(scan.stderr || "");
+    } catch (scanError) {
+      silenceLog = String(scanError.stderr || "");
+    }
+    segment = chooseActiveSegment(sourceDuration, parseSilenceIntervals(silenceLog), { targetDuration:55, minDuration:20, maxDuration:60 });
+  }
   const renderedPath = join(workdir, "vertical.mp4");
   await updateJob(job.id, { stage: "rendering", progress: 35 });
   await execFileAsync("ffmpeg", [
-    "-y", "-i", sourcePath, "-vf",
+    "-y", "-ss", String(segment.startSeconds), "-i", sourcePath, "-t", String(segment.durationSeconds), "-vf",
     "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1",
     "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium",
     "-crf", "21", "-pix_fmt", "yuv420p", "-r", "30",
@@ -142,10 +159,10 @@ async function renderItem(job) {
   const publicUrl = process.env.S3_PUBLIC_BASE_URL.replace(/\/$/, "") + "/" + key;
   await pool.query(
     "INSERT INTO media_assets(id,content_item_id,asset_type,storage_key,public_url,mime_type,size_bytes,metadata) VALUES($1,$2,'vertical_mp4',$3,$4,'video/mp4',$5,$6::jsonb)",
-    [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ width:1080,height:1920,videoCodec:"h264",audioCodec:"aac",rightsEvidence:item.rights_evidence,local_file_path:renderedPath })]
+    [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ width:1080,height:1920,videoCodec:"h264",audioCodec:"aac",rightsEvidence:item.rights_evidence,local_file_path:renderedPath,segment })]
   );
   await pool.query("UPDATE content_items SET status='ready',updated_at=NOW() WHERE id=$1", [item.id]);
-  return { publicUrl, sizeBytes: rendered.size, output: renderedPath };
+  return { publicUrl, sizeBytes: rendered.size, output: renderedPath, segment };
 }
 
 async function publishItem(job) {
