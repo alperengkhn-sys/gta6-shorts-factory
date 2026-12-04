@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { pool, initDb, getDefaultWorkspaceId } from "../src/db.mjs";
 
-test("PostgreSQL migrations initialize idempotently and isolate source deduplication by workspace", async () => {
+test("PostgreSQL migrations initialize idempotently and isolate source deduplication by workspace", { skip: !process.env.DATABASE_URL }, async () => {
   assert.ok(process.env.DATABASE_URL, "DATABASE_URL must point to the CI PostgreSQL service");
   const workspaceA = randomUUID();
   const workspaceB = randomUUID();
