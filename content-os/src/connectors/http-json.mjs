@@ -49,7 +49,7 @@ export async function fetchHttpJson(config, credentials, fetchImpl = fetch) {
     title: String(readPath(item, config.title_path || "title") || "Untitled source").slice(0, 300),
     description: String(readPath(item, config.description_path || "description") || "").slice(0, 4000),
     sourceUrl: String(readPath(item, config.url_path || "url") || ""),
-    mediaUrl: String(readPath(item, config.media_url_path || "media_url") || ""),
+    mediaUrl: String(readPath(item, config.media_url_path || "media_url") || ""),\n    durationSeconds: Number(readPath(item, config.duration_path || "duration_seconds") || 0) || null,
     creatorName: String(readPath(item, config.creator_path || "creator") || ""),
     publishedAt: readPath(item, config.published_at_path || "published_at") || null,
     provider: "http_json"
