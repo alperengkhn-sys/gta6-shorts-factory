@@ -181,9 +181,9 @@ This initial product foundation is not yet the full final commercial feature set
 - Facebook Reels and LinkedIn publishers.
 - Automatic OAuth consent screens for every provider (some integrations require credentials to be entered manually).
 - Multi-user/team roles and client portals.
-- Full frame-by-frame AI video understanding, word-level subtitle styling, automatic multi-clip batches and social performance API ingestion.
-- Automated TikTok moderation-completion polling/webhooks.
-- A physical-device fingerprint or tamper-proof DRM.
+- Full frame-by-frame AI video understanding, automatic multi-clip batches and automatic social-platform performance API polling. Performance feedback can be imported through the API; word-timed karaoke subtitles are optional and require a customer transcription API key.
+- TikTok status checks are polled for up to approximately 10 minutes; there is no webhook-based completion listener in this build.
+- Tamper-proof DRM. Host-machine binding raises the bar against copying an installation volume, but a customer with root access and the supplied source code can still modify local checks.
 
 Do not market an unimplemented integration as available. A version should only be sold with the feature matrix that actually passed release testing.
 
