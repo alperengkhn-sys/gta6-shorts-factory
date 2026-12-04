@@ -90,7 +90,7 @@ def query_report(access_token: str, params: dict[str, str]) -> dict:
 
 def fetch_authorized_channels(access_token: str) -> list[dict]:
     """Read all channels available to this OAuth account for a target-channel check."""
-    query = urllib.parse.urlencode({"part": "id,snippet,contentDetails", "mine": "true", "maxResults": "50"})
+    query = urllib.parse.urlencode({"part": "id,snippet,contentDetails,statistics", "mine": "true", "maxResults": "50"})
     payload = request_json(
         CHANNEL_URL + "?" + query,
         headers={"Authorization": "Bearer " + access_token},
@@ -98,6 +98,7 @@ def fetch_authorized_channels(access_token: str) -> list[dict]:
     channels = []
     for item in payload.get("items") or []:
         snippet = item.get("snippet") or {}
+        statistics = item.get("statistics") or {}
         channels.append({
             "id": str(item.get("id") or ""),
             "title": str(snippet.get("title") or ""),
@@ -105,6 +106,10 @@ def fetch_authorized_channels(access_token: str) -> list[dict]:
             "uploads_playlist": str(
                 (item.get("contentDetails") or {}).get("relatedPlaylists", {}).get("uploads") or ""
             ),
+            "subscriber_count": statistics.get("subscriberCount"),
+            "subscriber_count_hidden": statistics.get("hiddenSubscriberCount") is True,
+            "channel_view_count": statistics.get("viewCount"),
+            "channel_video_count": statistics.get("videoCount"),
         })
     return channels
 
@@ -219,6 +224,8 @@ def build_data_api_fallback_report(
         "**Data source:** YouTube Data API videos.list statistics (current counters, not historical Analytics totals)",
         f"**Factory marker files:** {marker_file_count}",
         f"**Owned channel uploads:** {len(channel_uploads)}",
+        f"**Current channel subscribers:** {format_channel_count(channel.get('subscriber_count'), channel.get('subscriber_count_hidden'))}",
+        f"**Current channel views:** {format_channel_count(channel.get('channel_view_count'))}",
         f"**Factory Shorts confirmed in this channel:** {len(matched_shorts)}",
         f"**Videos with available view counters:** {len(available_views)} / {len(matched_shorts)}",
         f"**Current total views across available videos:** {sum(available_views):,}" if available_views else "**Current total views:** Not available",
@@ -268,6 +275,17 @@ def fmt(value, digits=1) -> str:
     if number.is_integer():
         return f"{int(number):,}"
     return f"{number:,.{digits}f}"
+
+
+def format_channel_count(value, hidden=False) -> str:
+    if hidden:
+        return "Hidden by channel owner"
+    if value is None or value == "":
+        return "Not returned by YouTube"
+    try:
+        return f"{int(value):,}"
+    except (TypeError, ValueError):
+        return "Not available"
 
 
 def markdown_table(headers: list[str], rows: list[list[str]]) -> str:
@@ -551,7 +569,9 @@ def main() -> int:
     if channel:
         channel_text = (
             f"**Verified target channel:** {channel['title']} "
-            f"(@{channel['custom_url'].lstrip('@')} — ID: {channel['id']})"
+            f"(@{channel['custom_url'].lstrip('@')} — ID: {channel['id']})\n"
+            f"**Current channel subscribers:** {format_channel_count(channel.get('subscriber_count'), channel.get('subscriber_count_hidden'))}\n"
+            f"**Current channel views:** {format_channel_count(channel.get('channel_view_count'))}"
         )
 
     status_note = (
