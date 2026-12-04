@@ -448,7 +448,7 @@ async function route(req, res) {
     const externalId = String(body.externalId || sourceUrl).slice(0,500);
     const id = randomUUID();
     const result = await pool.query(
-      "INSERT INTO content_items(id,workspace_id,external_id,provider,title,description,source_url,media_url,creator_name,rights_status,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10::jsonb) ON CONFLICT(provider,external_id) DO NOTHING RETURNING *",
+      "INSERT INTO content_items(id,workspace_id,external_id,provider,title,description,source_url,media_url,creator_name,rights_status,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10::jsonb) ON CONFLICT(workspace_id,provider,external_id) DO NOTHING RETURNING *",
       [id,workspaceId,externalId,provider,safeName(body.title,"Imported source"),String(body.description || "").slice(0,4000),sourceUrl,String(body.mediaUrl || ""),String(body.creatorName || "").slice(0,200),JSON.stringify({ importMode:"manual" })]
     );
     if (!result.rowCount) return sendJson(res, 409, { error:"This source is already in the content library." });
