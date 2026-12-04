@@ -10,7 +10,7 @@ import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { pool, initDb } from "./db.mjs";
 import { decryptSecret } from "./security.mjs";
 import { discoverWithConnector } from "./connectors/runner.mjs";
-import { scoreContent } from "./pipeline/engine.mjs";
+import { scoreContent, buildPlatformVariant } from "./pipeline/engine.mjs";
 import { reviewMetadata } from "./ai/reviewer.mjs";
 import { publishToPlatform } from "./publishing/index.mjs";
 import { parseSilenceIntervals, chooseActiveSegment } from "./media/segment-selector.mjs";
@@ -199,13 +199,18 @@ async function publishItem(job) {
   const destination = destinationResult.rows[0];
   if (!destination) throw new Error("Publishing destination not found.");
   const credentials = parseCipher(destination.credentials_cipher);
+  const ai = item.metadata?.aiReview || {};
+  const baseTitle = job.output?.title || ai.title || item.title;
+  const baseDescription = job.output?.description || ai.description || item.description;
+  const variant = buildPlatformVariant({ title:baseTitle, description:baseDescription }, destination.platform);
+  const tags = Array.isArray(job.output?.tags) && job.output.tags.length ? job.output.tags : (ai.tags || []);
   const payload = {
     filePath: asset.metadata?.local_file_path || "",
     videoUrl: asset.public_url,
-    title: job.output?.title || item.title,
-    description: job.output?.description || item.description,
-    caption: (job.output?.title || item.title) + "\n\n" + (job.output?.description || item.description),
-    tags: job.output?.tags || [],
+    title: variant.title,
+    description: variant.description,
+    caption: variant.title + "\n\n" + variant.description + (tags.length ? "\n\n" + tags.map(x => "#" + String(x).replace(/^#/,"").replace(/\\s+/g,"")).join(" ") : ""),
+    tags,
     privacy: destination.config?.privacy || "private",
     privacyLevel: destination.config?.privacy_level || "SELF_ONLY",
     isAigc: Boolean(job.output?.isAigc),
