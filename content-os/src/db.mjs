@@ -1,0 +1,157 @@
+import pg from "pg";
+const { Pool } = pg;
+
+export const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: Number(process.env.DB_POOL_SIZE || 10),
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
+  ssl: process.env.PGSSLMODE === "require" ? { rejectUnauthorized: true } : undefined
+});
+
+export async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS workspaces (
+      id UUID PRIMARY KEY,
+      name TEXT NOT NULL,
+      slug TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS brands (
+      id UUID PRIMARY KEY,
+      workspace_id UUID REFERENCES workspaces(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      handle TEXT,
+      settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS connectors (
+      id UUID PRIMARY KEY,
+      workspace_id UUID REFERENCES workspaces(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      config JSONB NOT NULL DEFAULT '{}'::jsonb,
+      credentials_cipher TEXT,
+      status TEXT NOT NULL DEFAULT 'needs_test',
+      last_sync_at TIMESTAMPTZ,
+      last_error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS destinations (
+      id UUID PRIMARY KEY,
+      workspace_id UUID REFERENCES workspaces(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      platform TEXT NOT NULL,
+      config JSONB NOT NULL DEFAULT '{}'::jsonb,
+      credentials_cipher TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'needs_test',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS pipelines (
+      id UUID PRIMARY KEY,
+      workspace_id UUID REFERENCES workspaces(id) ON DELETE CASCADE,
+      brand_id UUID REFERENCES brands(id) ON DELETE SET NULL,
+      name TEXT NOT NULL,
+      connector_ids UUID[] NOT NULL DEFAULT '{}',
+      destination_ids UUID[] NOT NULL DEFAULT '{}',
+      settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+      enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS content_items (
+      id UUID PRIMARY KEY,
+      workspace_id UUID REFERENCES workspaces(id) ON DELETE CASCADE,
+      connector_id UUID REFERENCES connectors(id) ON DELETE SET NULL,
+      external_id TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      source_url TEXT NOT NULL,
+      media_url TEXT NOT NULL DEFAULT '',
+      creator_name TEXT NOT NULL DEFAULT '',
+      published_at TIMESTAMPTZ,
+      duration_seconds NUMERIC,
+      rights_status TEXT NOT NULL DEFAULT 'pending',
+      rights_evidence TEXT,
+      rights_confirmed_by TEXT,
+      rights_confirmed_at TIMESTAMPTZ,
+      status TEXT NOT NULL DEFAULT 'discovered',
+      score INTEGER,
+      metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (provider, external_id)
+    );
+    CREATE TABLE IF NOT EXISTS jobs (
+      id UUID PRIMARY KEY,
+      workspace_id UUID REFERENCES workspaces(id) ON DELETE CASCADE,
+      pipeline_id UUID REFERENCES pipelines(id) ON DELETE SET NULL,
+      content_item_id UUID REFERENCES content_items(id) ON DELETE CASCADE,
+      type TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'queued',
+      stage TEXT NOT NULL DEFAULT 'queued',
+      progress INTEGER NOT NULL DEFAULT 0,
+      error TEXT,
+      output JSONB NOT NULL DEFAULT '{}'::jsonb,
+      started_at TIMESTAMPTZ,
+      completed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS media_assets (
+      id UUID PRIMARY KEY,
+      content_item_id UUID REFERENCES content_items(id) ON DELETE CASCADE,
+      asset_type TEXT NOT NULL,
+      storage_key TEXT NOT NULL,
+      public_url TEXT,
+      mime_type TEXT,
+      size_bytes BIGINT,
+      metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS publish_results (
+      id UUID PRIMARY KEY,
+      content_item_id UUID REFERENCES content_items(id) ON DELETE CASCADE,
+      destination_id UUID REFERENCES destinations(id) ON DELETE SET NULL,
+      platform TEXT NOT NULL,
+      status TEXT NOT NULL,
+      external_id TEXT,
+      public_url TEXT,
+      error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(content_item_id, destination_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_content_workspace_created ON content_items(workspace_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_jobs_workspace_created ON jobs(workspace_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, created_at);
+    CREATE INDEX IF NOT EXISTS idx_publish_results_item ON publish_results(content_item_id);
+  `);
+  await pool.query(
+    "INSERT INTO workspaces(id,name,slug) VALUES($1,$2,$3) ON CONFLICT(slug) DO NOTHING",
+    ["00000000-0000-4000-8000-000000000001", "Default Workspace", "default"]
+  );
+}
+
+export async function getDefaultWorkspaceId() {
+  const result = await pool.query("SELECT id FROM workspaces WHERE slug='default' LIMIT 1");
+  return result.rows[0].id;
+}
+
+export async function getSetting(key) {
+  const result = await pool.query("SELECT value FROM app_settings WHERE key=$1", [key]);
+  return result.rows[0]?.value ?? null;
+}
+
+export async function setSetting(key, value) {
+  await pool.query(
+    "INSERT INTO app_settings(key,value,updated_at) VALUES($1,$2,NOW()) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()",
+    [key, String(value)]
+  );
+}
