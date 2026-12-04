@@ -21,7 +21,7 @@ export function checkCurrentRenderRights(row, expectedAttempt, nowMs = Date.now(
   if (String(row.source_platform || "") !== "twitch"
       || String(row.relevance_status || "") !== "relevant"
       || !hasText(String(row.twitch_game_id || ""))
-      || !hasText(String(row.twitch_broadcaster_id || "")) {
+      || !hasText(String(row.twitch_broadcaster_id || ""))) {
     return { ok: false, reason: "Source is no longer verified as a GTA VI Twitch clip." };
   }
   if (Number(row.small_creator_verified) !== 1
