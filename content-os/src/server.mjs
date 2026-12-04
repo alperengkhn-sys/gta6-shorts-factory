@@ -201,7 +201,14 @@ async function route(req, res) {
   }
 
   if (!hasSession(req)) return sendJson(res, 401, { error:"Login required." });
-  const workspaceId = await getDefaultWorkspaceId();
+  const defaultWorkspaceId = await getDefaultWorkspaceId();
+  let workspaceId = defaultWorkspaceId;
+  const requestedWorkspaceId = String(req.headers["x-workspace-id"] || "").trim();
+  if (requestedWorkspaceId) {
+    const selectedWorkspace = await pool.query("SELECT id FROM workspaces WHERE id=$1 AND status=$2", [requestedWorkspaceId,"active"]);
+    if (!selectedWorkspace.rowCount) return sendJson(res,404,{error:"Workspace not found or inactive."});
+    workspaceId = selectedWorkspace.rows[0].id;
+  }
 
   if (method === "GET" && path === "/api/v1/license") {
     const license = await currentLicense();
