@@ -21,7 +21,7 @@ export const PLANS = Object.freeze({
     label: "Agency",
     oneTimePriceUsd: 2499,
     limits: Object.freeze({ connectors: 999999, brands: 999999, pipelines: 999999, destinations: 999999, monthlyJobs: 999999, members: 999999 }),
-    features: Object.freeze(["source_connectors", "custom_api", "rss", "twitch", "youtube_source", "video_render", "youtube_publish", "instagram_publish", "tiktok_publish", "learning_feedback", "rights_audit", "brand_watermark"])
+    features: Object.freeze(["source_connectors", "custom_api", "rss", "twitch", "youtube_source", "video_render", "youtube_publish", "instagram_publish", "tiktok_publish", "learning_feedback", "multi_brand", "rights_audit", "brand_watermark"])
   })
 });
 
