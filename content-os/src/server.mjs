@@ -151,7 +151,7 @@ async function createJob({ workspaceId, pipelineId = null, itemId = null, type, 
   if (!license?.plan) throw Object.assign(new Error("A valid license is required to queue jobs."), { statusCode: 402 });
   const planKey = normalizePlan(license.plan);
   const quota = PLANS[planKey].limits.monthlyJobs;
-  const usage = await pool.query("SELECT COUNT(*)::int AS n FROM jobs WHERE workspace_id=$1 AND created_at >= date_trunc($2, NOW())", [workspaceId, "month"]);
+  const usage = await pool.query("SELECT COUNT(*)::int AS n FROM jobs WHERE workspace_id=$1 AND created_at >= date_trunc($2, NOW()) AND type <> $3", [workspaceId, "month", "poll_tiktok_status"]);
   if (Number(usage.rows[0]?.n || 0) >= quota) throw Object.assign(new Error("The monthly job allowance for your license has been reached."), { statusCode: 403, code:"monthly_job_limit_reached", limit:quota });
   const id = randomUUID();
   await pool.query(
@@ -535,6 +535,13 @@ async function route(req, res) {
     return sendJson(res, 202, { ok:true, jobs });
   }
 
+  if(method==="GET"&&path==="/api/v1/publications"){
+    const result=await pool.query(
+      "SELECT pr.id,pr.content_item_id,ci.title,pr.destination_id,pr.platform,pr.status,pr.external_id,pr.public_url,pr.error,pr.created_at FROM publish_results pr JOIN content_items ci ON ci.id=pr.content_item_id WHERE ci.workspace_id=$1 ORDER BY pr.created_at DESC LIMIT 100",
+      [workspaceId]
+    );
+    return sendJson(res,200,{publications:result.rows});
+  }
   if (method === "GET" && path === "/api/v1/jobs") {
     const result = await pool.query("SELECT id,pipeline_id,content_item_id,type,status,stage,progress,error,output,started_at,completed_at,created_at FROM jobs WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT 100", [workspaceId]);
     return sendJson(res, 200, { jobs:result.rows });
