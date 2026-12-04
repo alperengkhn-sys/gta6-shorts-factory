@@ -35,7 +35,15 @@ export const SOURCED_GTA6_WOMAN_CHANNELS = Object.freeze([
 
 // User-supplied channel and clip are discovery seeds, not proof of reuse rights.
 // Discovery remains limited to clips Twitch identifies as Grand Theft Auto VI.
-export const GTA6_DISCOVERY_CHANNEL_LOGINS = Object.freeze(["dinah"]);
+export const GTA6_DISCOVERY_CHANNEL_LOGINS = Object.freeze([
+  "dinah",
+  // Explicit GTA VI creator seeds; each still must pass the same live category,
+  // follower, reach, creator-rights and audio/game-rights gates.
+  "thebonnetsimmer",
+  "missmikkaa",
+  "jazzyguns",
+  "vanillamace",
+]);
 export const GTA6_DISCOVERY_CLIP_IDS = Object.freeze([
   "AbstemiousDeafJuiceTheRinger-qBv9zaNh_YxP90Ku"
 ]);
