@@ -33,6 +33,16 @@ class PublicationIdempotencyWorkflowTests(unittest.TestCase):
         self.assertIn("permissionAttestationPayload=[row.job_id,sourceUrl,", source)
         self.assertIn("inputs:{source_url:sourceUrl,", source)
 
+    def test_title_reservation_is_rechecked_inside_atomic_job_claim(self):
+        source = (ROOT / "src/index.js").read_text(encoding="utf-8")
+        dispatch = source.split("async function dispatchRender", 1)[1].split(
+            "async function renderCallback", 1
+        )[0]
+        self.assertIn("AND NOT EXISTS(SELECT 1 FROM jobs existing", dispatch)
+        self.assertIn("existing.youtube_url IS NOT NULL", dispatch)
+        self.assertIn("existing.youtube_status LIKE 'uploaded_%'", dispatch)
+        self.assertIn("existing.status IN ('processing','ready')", dispatch)
+
 
 if __name__ == "__main__":
     unittest.main()
