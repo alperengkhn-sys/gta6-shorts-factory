@@ -31,7 +31,7 @@ export async function fetchTwitchClips(config, credentials, fetchImpl = fetch) {
     title: String(clip.title || "Twitch clip"),
     description: "",
     sourceUrl: String(clip.url || ""),
-    mediaUrl: String(clip.thumbnail_url || ""),
+    mediaUrl: "",
     creatorName: String(clip.broadcaster_name || ""),
     publishedAt: clip.created_at || null,
     durationSeconds: Number(clip.duration || 0),
