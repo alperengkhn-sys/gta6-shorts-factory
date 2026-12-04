@@ -411,6 +411,33 @@ jobs:
           print("privacy=" + privacy)
           print("reason=automatic_publication")
           PY
+      - name: Revalidate current creator, game and audio rights before upload
+        id: rights
+        if: steps.task.outputs.noop != 'true' && steps.render.outputs.rejected != 'true' && steps.dedupe.outputs.already_published != 'true' && success()
+        env:
+          WEBHOOK_SECRET: ${{ secrets.RENDER_WEBHOOK_SECRET }}
+          JOB_ID: ${{ inputs.job_id || steps.task.outputs.job_id }}
+          RENDER_ATTEMPT: ${{ inputs.render_attempt || steps.task.outputs.render_attempt }}
+          SOURCE_URL: ${{ inputs.source_url || steps.task.outputs.source_url }}
+          BROADCASTER_ID: ${{ inputs.broadcaster_id || steps.task.outputs.broadcaster_id }}
+          MAX_SOURCE_SECONDS: ${{ inputs.max_source_seconds || steps.task.outputs.max_source_seconds || '175' }}
+        run: |
+          python - <<'PY' > rights-check.json
+          import json, os
+          payload = {
+              "job_id": os.environ["JOB_ID"],
+              "render_attempt": int(os.environ["RENDER_ATTEMPT"]),
+              "max_source_seconds": float(os.environ["MAX_SOURCE_SECONDS"]),
+              "broadcaster_id": os.environ["BROADCASTER_ID"],
+              "source_url": os.environ["SOURCE_URL"],
+          }
+          print(json.dumps(payload))
+          PY
+          curl --fail-with-body --silent --show-error --max-time 30 -X POST \
+            "https://gta6-shorts-engine.alperen-gkhn.workers.dev/api/render/permission-check" \
+            -H "Content-Type: application/json" \
+            -H "X-Render-Secret: $WEBHOOK_SECRET" \
+            --data-binary @rights-check.json
       - name: Automatically publish YouTube Short
         id: youtube
         if: steps.task.outputs.noop != 'true' && steps.render.outputs.rejected != 'true' && steps.dedupe.outputs.already_published != 'true' && success()
