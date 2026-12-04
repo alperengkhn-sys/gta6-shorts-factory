@@ -523,6 +523,47 @@ async function route(req, res) {
     const jobId = await createJob({ workspaceId, itemId:item.id, type:"render_item", stage:"rendering", output:{ startSeconds:renderOptions.startSeconds, durationSeconds:renderOptions.durationSeconds, brandId:renderOptions.brandId }, license });
     return sendJson(res, 202, { ok:true, jobId });
   }
+  const retryPublishMatch = path.match(/^\/api\/v1\/items\/([0-9a-f-]+)\/publications\/([0-9a-f-]+)\/retry$/i);
+  if (method === "POST" && retryPublishMatch) {
+    const body = await readBody(req);
+    if (body.confirmNoExternalPost !== true || body.userConsent !== true) {
+      return sendJson(res,400,{error:"Explicitly confirm that the destination account has no completed or in-progress copy before retrying."});
+    }
+    const itemResult = await pool.query("SELECT * FROM content_items WHERE id=$1 AND workspace_id=$2",[retryPublishMatch[1],workspaceId]);
+    const item = itemResult.rows[0];
+    if (!item || item.rights_status !== "cleared" || !item.rights_evidence) return sendJson(res,403,{error:"A rights-cleared content item is required."});
+    const destinationResult = await pool.query("SELECT * FROM destinations WHERE id=$1 AND workspace_id=$2",[retryPublishMatch[2],workspaceId]);
+    const destination = destinationResult.rows[0];
+    if (!destination) return sendJson(res,404,{error:"Publishing destination not found."});
+    const spec = destinationById(destination.platform);
+    requireFeature(license,spec.feature);
+    if (destination.platform === "tiktok" && body.tiktokOriginalContentConfirmed !== true) {
+      return sendJson(res,400,{error:"TikTok retry requires separate confirmation of original content or explicit reuse permission."});
+    }
+    const asset = await pool.query("SELECT id FROM media_assets WHERE content_item_id=$1 AND asset_type='vertical_mp4' LIMIT 1",[item.id]);
+    if (!asset.rowCount) return sendJson(res,400,{error:"Render the video before retrying publication."});
+    const reset = await pool.query(
+      "UPDATE publish_results SET status='retry_authorized',error=NULL WHERE content_item_id=$1 AND destination_id=$2 AND status IN ('unknown','failed') RETURNING id",
+      [item.id,destination.id]
+    );
+    if (!reset.rowCount) return sendJson(res,409,{error:"Only failed or uncertain publication attempts can be retried. Check the destination account before confirming."});
+    const jobId = await createJob({
+      workspaceId,itemId:item.id,type:"publish_item",stage:"publishing",
+      output:{
+        destinationId:destination.id,
+        userConsent:true,
+        title:String(body.title||item.title).slice(0,100),
+        description:String(body.description||item.description).slice(0,4000),
+        tags:Array.isArray(body.tags)?body.tags.slice(0,30):[],
+        privacyLevel:String(body.privacyLevel||destination.config?.privacy_level||"SELF_ONLY"),
+        isAigc:Boolean(body.isAigc),
+        tiktokOriginalContentConfirmed:destination.platform==="tiktok" && body.tiktokOriginalContentConfirmed===true
+      },
+      license
+    });
+    return sendJson(res,202,{ok:true,jobId,retryAuthorized:true});
+  }
+
   const publishMatch = path.match(/^\/api\/v1\/items\/([0-9a-f-]+)\/publish$/i);
   if (method === "POST" && publishMatch) {
     const body = await readBody(req);
@@ -535,6 +576,16 @@ async function route(req, res) {
     if (!asset.rowCount) return sendJson(res, 400, { error:"Render the video before publishing." });
     const destinations = await pool.query("SELECT id,platform FROM destinations WHERE workspace_id=$1 AND id=ANY($2::uuid[])", [workspaceId,ids]);
     if (destinations.rowCount !== new Set(ids).size) return sendJson(res, 400, { error:"One or more destinations do not exist in this workspace." });
+    const priorPublications = await pool.query(
+      "SELECT destination_id,platform,status,error FROM publish_results WHERE content_item_id=$1 AND destination_id=ANY($2::uuid[])",
+      [publishMatch[1],ids]
+    );
+    if (priorPublications.rowCount) {
+      return sendJson(res,409,{
+        error:"A publication record already exists for one or more selected accounts. Check the account before using the explicit retry action.",
+        publications:priorPublications.rows
+      });
+    }
     const includesTikTok = destinations.rows.some(destination => destination.platform === "tiktok");
     if (includesTikTok && body.tiktokOriginalContentConfirmed !== true) {
       return sendJson(res,400,{error:"TikTok requires a separate confirmation that this is your original content or content explicitly licensed for your TikTok account and compliant with TikTok's content-posting rules."});
