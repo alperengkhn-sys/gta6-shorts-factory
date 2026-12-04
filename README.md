@@ -10,7 +10,7 @@ Automatic public YouTube publishing is enabled by the channel owner. There is no
 1. Discover Twitch clips and verify the GTA VI category.
 2. Require a per-broadcaster YouTube reuse permission record, a maximum permitted source-footage duration, a separate audio/music-rights record and a game-footage rights basis.
 3. Enforce the permitted source-footage limit when selecting the highlight; only the permitted amount of creator footage can enter the final Short.
-4. Render a 1080×1920 H.264/AAC video with the original creator audio preserved by default. Do not add AI narration or background music unless a separately approved editorial package explicitly supplies original commentary; add readable English captions only when the source and edit support them.
+4. Render a 1080×1920 H.264/AAC Short with the original creator audio preserved. By default, transcribe and translate audible speech into readable English captions; this does not replace or remix the creator's audio. Do not add AI narration or background music unless a separately approved editorial package explicitly supplies original commentary.
 5. Reject persistent streamer face-cam overlays, heavily blurred footage and strong visual-content matches to earlier published Shorts.
 6. Save visual frame fingerprints with published markers. A serialized render batch prevents a second candidate from racing ahead before the previous upload marker is saved.
 7. Generate a clip-specific English title, description, creator credit, relevant tags and 3–5 topic hashtags. Non-English or non-Latin source titles are rejected rather than copied into VI RUSH metadata.
@@ -23,7 +23,7 @@ The visual face/blur checks are deterministic OpenCV heuristics, not a perfect A
 A Twitch download URL is not the same as permission to republish the clip on YouTube. A streamer's permission also does not, by itself, grant rights to Rockstar/Take-Two game footage or third-party music/audio inside the recording.
 
 The dashboard has a **Yayıncı ve oyun görüntüsü kullanım izinleri** panel. Record each broadcaster separately, including:
-The renderer supports source-footage windows up to 175 seconds. The default new permission value is 120 seconds; every published render is still capped by the specific creator's approved maximum and current authorization evidence.
+The renderer selects a focused 25–45 second source window for new Shorts, never exceeding the creator's separately approved source-use limit. Long Twitch clips are not simply republished end-to-end; the most active 45-second window is selected using audio activity and scene-change density.
 
 - the written creator permission evidence;
 - the maximum source-footage seconds allowed;
@@ -51,7 +51,7 @@ The Worker runs **once daily at 04:00 UTC (07:00 Europe/Istanbul)**, after the C
 - Titles lead with the specific English clip topic (not a broadcaster reaction preface), stay within 100 characters and do not append repeated VI RUSH/#Shorts template text. Generic or vague source titles are rejected instead of being disguised with filler.
 - Descriptions use a short clip-specific summary, creator credit, the original Twitch source link and one concise channel prompt. The original title is not repeated as a separate filler line.
 - Tags are limited to the main GTA VI terms plus topic phrases detected from the source title; unrelated angle tags and broad keyword stuffing are excluded. Hashtags are limited to the GTA VI identifiers, at most one relevant topic hashtag and #Shorts.
-- The cover is selected from a sharp early gameplay frame. The edit keeps gameplay visible through the final frame, uses only the small VI RUSH watermark, and omits the static end card and generic like/subscribe overlay to protect retention. YouTube's `thumbnails.set` accepts the existing `youtube.upload` scope; when read scope is unavailable, the uploader keeps the 120-second processing buffer and then calls the thumbnail API instead of skipping the cover.
+- The cover is selected from a sharp early gameplay frame. The edit uses only the small VI RUSH watermark, a factual event hook for 1.1 seconds, and keeps gameplay visible through the final frame. When speech is present, source audio is preserved and translated English captions are burned in. The first cut is focused to 25–45 seconds rather than stretching every clip. YouTube's `thumbnails.set` accepts the existing `youtube.upload` scope; when read scope is unavailable, the uploader keeps the 120-second processing buffer and then calls the thumbnail API instead of skipping the cover.
 - Shorts custom thumbnail availability also depends on channel verification/eligibility and YouTube's current account workflow.
 
 ## Required configuration
@@ -81,7 +81,7 @@ The Analytics workflow runs daily, checks the actual granted scopes and confirms
 
 The render workflow can publish an Instagram Reel when the Instagram Login API credentials and publishing permission are configured. No TikTok Content Posting API adapter is included: this pipeline republishes third-party Twitch clips and applies VI RUSH branding, while TikTok's API guidelines prohibit arbitrary cross-platform copying and promotional watermarks. Do not add a TikTok API token to this workflow. Full platform limits are documented in [Multi-platform and licensing](docs/MULTI-PLATFORM-AND-LICENSING.md).
 
-The current source queue is still rights-gated. A public Twitch clip is not a commercial redistribution licence, and Rockstar/Take-Two's general fan-use policy is non-commercial. Do not promise a 5–10 video daily result until the channel has a sufficient pool of sources cleared for the actual commercial use.
+The current source queue remains rights-gated. A public Twitch clip is not a commercial redistribution licence, and Rockstar/Take-Two's general fan-use policy is non-commercial. Publishing is attempted only for genuinely cleared candidates; the batch has no five-video minimum and ends when no eligible candidate remains.
 
 
 ## Commercial software licensing
