@@ -7,7 +7,7 @@ export async function discoverWithConnector(connector, credentials) {
   const config = connector.config || {};
   switch (connector.type) {
     case "rss": return fetchRssItems(config.feed_url);
-    case "http_json": return fetchHttpJson(config, credentials.api_secret);
+    case "http_json": return fetchHttpJson(config, credentials);
     case "twitch": return fetchTwitchClips(config, credentials);
     case "youtube": return fetchYouTubePlaylist(config, credentials);
     case "local_upload": return [];
