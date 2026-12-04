@@ -28,7 +28,7 @@ Kick, Google Drive and Dropbox are registered as extension points but their OAut
 
 ### Editing and render
 
-- Background jobs use BullMQ and Redis, with PostgreSQL as the system of record.
+- Background jobs use BullMQ and Redis, with PostgreSQL as the system of record. Enabled pipelines can schedule source discovery every 15, 30, 60, 360 or 1440 minutes; disabled or zero-interval pipelines run only when manually triggered.
 - FFmpeg produces 1080×1920 H.264/AAC MP4 at 30 fps.
 - Long media is scanned for silence and the default render selects a short, higher-activity window (typically up to 55–60 seconds).
 - An optional start/duration override is available.
