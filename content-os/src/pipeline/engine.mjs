@@ -69,3 +69,11 @@ export function buildPlatformVariant(base, platform) {
   copy.exportPreset = key === "youtube" ? "shorts" : key === "instagram" ? "reels" : key === "tiktok" ? "tiktok" : "vertical";
   return copy;
 }
+
+export const SCHEDULE_INTERVALS = Object.freeze([0,15,30,60,360,1440]);
+export function validateScheduleInterval(value) {
+  const interval=Number(value ?? 0);
+  return Number.isInteger(interval) && SCHEDULE_INTERVALS.includes(interval)
+    ? { ok:true, intervalMinutes:interval }
+    : { ok:false, reason:"invalid_schedule_interval", allowed:SCHEDULE_INTERVALS };
+}
