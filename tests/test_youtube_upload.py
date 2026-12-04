@@ -79,7 +79,7 @@ class YouTubeUploadTests(unittest.TestCase):
             youtube_upload, "request",
             return_value=(403, {}, json.dumps(payload).encode("utf-8")),
         ):
-            with self.assertRaisesRegex(RuntimeError, "RIGHTS_REVALIDATION_FAILED"):
+            with self.assertRaisesRegex(RuntimeError, "SOURCE_REVALIDATION_FAILED"):
                 youtube_upload.verify_render_source_identity()
 
     def test_target_channel_check_accepts_only_vi_rush_channel(self):
