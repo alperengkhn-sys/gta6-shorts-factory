@@ -152,12 +152,12 @@ export async function initDb() {
     CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, created_at);
     CREATE INDEX IF NOT EXISTS idx_publish_results_item ON publish_results(content_item_id);
   `);
-  await pool.query("ALTER TABLE pipelines ADD COLUMN IF NOT EXISTS last_scheduled_at TIMESTAMPTZ");
-  await pool.query("ALTER TABLE publish_results ADD COLUMN IF NOT EXISTS last_job_id UUID");
   const migrationClient = await pool.connect();
   try {
     await migrationClient.query("BEGIN");
     await migrationClient.query("SELECT pg_advisory_xact_lock($1)", [812742061]);
+    await migrationClient.query("ALTER TABLE pipelines ADD COLUMN IF NOT EXISTS last_scheduled_at TIMESTAMPTZ");
+    await migrationClient.query("ALTER TABLE publish_results ADD COLUMN IF NOT EXISTS last_job_id UUID");
     await migrationClient.query("ALTER TABLE content_items DROP CONSTRAINT IF EXISTS content_items_provider_external_id_key");
     const tenantConstraint = await migrationClient.query(
       "SELECT 1 FROM pg_constraint WHERE conname=$1 AND conrelid='content_items'::regclass",
