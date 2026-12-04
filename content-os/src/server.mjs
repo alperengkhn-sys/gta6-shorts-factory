@@ -543,7 +543,7 @@ async function route(req, res) {
     const asset = await pool.query("SELECT id FROM media_assets WHERE content_item_id=$1 AND asset_type='vertical_mp4' LIMIT 1",[item.id]);
     if (!asset.rowCount) return sendJson(res,400,{error:"Render the video before retrying publication."});
     const reset = await pool.query(
-      "UPDATE publish_results SET status='retry_authorized',error=NULL WHERE content_item_id=$1 AND destination_id=$2 AND status IN ('unknown','failed') RETURNING id",
+      "UPDATE publish_results SET status='retry_authorized',error=NULL WHERE content_item_id=$1 AND destination_id=$2 AND status IN ('unknown','failed','retry_authorized') RETURNING id",
       [item.id,destination.id]
     );
     if (!reset.rowCount) return sendJson(res,409,{error:"Only failed or uncertain publication attempts can be retried. Check the destination account before confirming."});
