@@ -1,4 +1,4 @@
-import { Worker } from "bullmq";
+import { Worker, Queue } from "bullmq";
 import Redis from "ioredis";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
@@ -10,12 +10,14 @@ import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { pool, initDb } from "./db.mjs";
 import { decryptSecret } from "./security.mjs";
 import { discoverWithConnector } from "./connectors/runner.mjs";
-import { scoreContent, stableContentKey } from "./pipeline/engine.mjs";
+import { scoreContent } from "./pipeline/engine.mjs";
+import { reviewMetadata } from "./ai/reviewer.mjs";
 import { publishToPlatform } from "./publishing/index.mjs";
 
 const execFileAsync = promisify(execFile);
 const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
 const queueName = "vi-rush-content-os";
+const analysisQueue = new Queue(queueName, { connection: redis });
 const s3 = new S3Client({
   region: process.env.S3_REGION || "auto",
   endpoint: process.env.S3_ENDPOINT || undefined,
@@ -68,7 +70,12 @@ async function discoverConnector(job) {
       item.mediaUrl || "", item.creatorName || "", item.publishedAt || null,
       item.durationSeconds || null, JSON.stringify(item.metadata || {})
     ]);
-    if (result.rowCount) inserted += 1;
+    if (result.rowCount) {
+      inserted += 1;
+      const jobId = randomUUID();
+      await pool.query("INSERT INTO jobs(id,workspace_id,content_item_id,type,status,stage) VALUES($1,$2,$3,$4,$5,$6)", [jobId, connector.workspace_id, itemId, "analyze_item", "queued", "analyzing"]);
+      await analysisQueue.add("analyze_item", { jobId, workspaceId:connector.workspace_id, itemId }, { jobId, attempts:2, removeOnComplete:500, removeOnFail:1000 });
+    }
   }
   await pool.query("UPDATE connectors SET status='connected',last_sync_at=NOW(),last_error=NULL WHERE id=$1", [connector.id]);
   return { scanned: items.length, inserted };
@@ -85,8 +92,14 @@ async function analyzeItem(job) {
     hasClearEvent: Boolean(item.metadata?.hasClearEvent),
     isDuplicate: false
   });
-  await pool.query("UPDATE content_items SET score=$1,updated_at=NOW() WHERE id=$2", [score, item.id]);
-  return { score, rightsStatus: item.rights_status, note: "Metadata scoring only; rights approval is still required before media rendering." };
+  let aiReview = null;
+  if (process.env.AI_API_KEY && process.env.AI_BASE_URL && process.env.AI_MODEL) {
+    aiReview = await reviewMetadata(item, { apiKey:process.env.AI_API_KEY, baseUrl:process.env.AI_BASE_URL, model:process.env.AI_MODEL });
+  }
+  const combinedScore = aiReview ? Math.round(score * 0.45 + aiReview.score * 0.55) : score;
+  const nextMetadata = { ...(item.metadata || {}), aiReview };
+  await pool.query("UPDATE content_items SET score=$1,metadata=$2::jsonb,updated_at=NOW() WHERE id=$3", [combinedScore, JSON.stringify(nextMetadata), item.id]);
+  return { score:combinedScore, aiReviewAvailable:Boolean(aiReview), rightsStatus:item.rights_status, note:"AI review evaluates metadata only; video and rights approval still require explicit evidence." };
 }
 
 async function renderItem(job) {
