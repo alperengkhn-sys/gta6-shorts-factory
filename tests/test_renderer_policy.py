@@ -32,6 +32,14 @@ class RendererPolicyTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "actual gameplay movement"):
                 render.vision_review("unused.mp4", Path(work), metrics, "GTA VI")
 
+    def test_low_editorial_score_is_rejected_instead_of_published(self):
+        metrics = {
+            "scene_change_count": 0, "silence_ratio": 0.2, "mean_volume_db": -30,
+            "frame_motion_mean": 2.0, "active_motion_ratio": 0.13, "max_static_seconds": 7.0
+        }
+        with self.assertRaisesRegex(RuntimeError, "Offline quality rules rejected"):
+            render.vision_review("unused.mp4", Path(tempfile.gettempdir()), metrics, "GTA 6 walking slowly")
+
     def test_long_silence_is_softened_when_gameplay_motion_is_usable(self):
         metrics = {
             "scene_change_count": 8, "silence_ratio": 0.7, "mean_volume_db": -20,
