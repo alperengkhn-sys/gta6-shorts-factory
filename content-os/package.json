@@ -3,12 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "start": "node src/server.mjs",
-    "worker": "node src/worker.mjs",
+    "start": "node dist/server.mjs",
+    "worker": "node dist/worker.mjs",
+    "build": "node scripts/build_bundle.mjs",
     "test": "node --test --test-concurrency=1",
-    "check": "node --check src/server.mjs && node --check src/worker.mjs && node --check src/db.mjs && node --check src/security.mjs && node --check src/plans.mjs && node --check src/pipeline/engine.mjs && node --check src/connectors/catalog.mjs && node --check src/connectors/http-json.mjs && node --check src/connectors/rss.mjs && node --check src/connectors/twitch.mjs && node --check src/connectors/youtube.mjs && node --check src/connectors/runner.mjs && node --check src/publishing/catalog.mjs && node --check src/publishing/youtube.mjs && node --check src/publishing/instagram.mjs && node --check src/publishing/tiktok.mjs && node --check src/publishing/index.mjs && node --check src/ai/reviewer.mjs && node --check src/licensing/client.mjs && node --check src/media/segment-selector.mjs && node --check src/media/captions.mjs && node --check src/media/custom-downloader.mjs"
+    "check": "node --check src/server.mjs && node --check src/worker.mjs && node --check src/db.mjs && node --check src/security.mjs && node --check src/plans.mjs && node --check src/pipeline/engine.mjs && node --check src/connectors/catalog.mjs && node --check src/connectors/http-json.mjs && node --check src/connectors/rss.mjs && node --check src/connectors/twitch.mjs && node --check src/connectors/youtube.mjs && node --check src/connectors/runner.mjs && node --check src/publishing/catalog.mjs && node --check src/publishing/youtube.mjs && node --check src/publishing/instagram.mjs && node --check src/publishing/tiktok.mjs && node --check src/publishing/index.mjs && node --check src/ai/reviewer.mjs && node --check src/licensing/client.mjs && node --check src/licensing/identity.mjs && node --check src/media/segment-selector.mjs && node --check src/media/captions.mjs && node --check src/media/custom-downloader.mjs",
+    "check:dist": "node --check dist/server.mjs && node --check dist/worker.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.900.0",
@@ -16,5 +20,9 @@
     "ioredis": "^5.7.0",
     "pg": "^8.16.3",
     "rss-parser": "^3.13.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "javascript-obfuscator": "^4.1.1"
   }
 }
