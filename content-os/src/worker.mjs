@@ -541,9 +541,10 @@ async function pollTikTokStatus(job) {
 
 await initDb();
 const worker = new Worker(queueName, async task => {
-  const job = task.data;
+  let job = task.data;
   try {
-    await assertActiveInstallationLicense();
+    const activeLicense = await assertActiveInstallationLicense();
+    job = { ...job, licensePlan:activeLicense.plan };
     await updateJob(job.jobId, { status: "active", stage: task.name, progress: 5, started_at: new Date() });
     let output;
     if (task.name === "sync_connector") output = await discoverConnector(job);
