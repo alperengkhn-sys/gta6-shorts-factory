@@ -1,6 +1,9 @@
 import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { Transform } from "node:stream";
+import { pipeline as streamPipeline } from "node:stream/promises";
 import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Queue } from "bullmq";
@@ -344,6 +347,45 @@ async function route(req, res) {
     const result = await pool.query("SELECT * FROM content_items WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT 250", [workspaceId]);
     return sendJson(res, 200, { items:result.rows.map(publicItem) });
   }
+  if (method === "POST" && path === "/api/v1/items/upload") {
+    requireFeature(license, "source_connectors");
+    const mime = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    const extensions = { "video/mp4":".mp4", "video/quicktime":".mov", "video/webm":".webm", "video/x-matroska":".mkv" };
+    const extension = extensions[mime];
+    if (!extension) return sendJson(res, 415, { error:"Upload MP4, MOV, WebM or MKV video files only." });
+    await mkdir("/app/media/imports", { recursive:true });
+    const id = randomUUID();
+    const filePath = join("/app/media/imports", id + extension);
+    const maxBytes = 500 * 1024 * 1024;
+    let bytes = 0;
+    const limiter = new Transform({
+      transform(chunk, encoding, callback) {
+        bytes += chunk.length;
+        if (bytes > maxBytes) callback(Object.assign(new Error("Maximum upload size is 500 MB."), { statusCode:413 }));
+        else callback(null, chunk);
+      }
+    });
+    try {
+      await streamPipeline(req, limiter, createWriteStream(filePath, { flags:"wx", mode:0o600 }));
+      if (bytes < 100000) throw Object.assign(new Error("Uploaded video is empty or too small."), { statusCode:400 });
+      const fileName = safeName(req.headers["x-file-name"], "uploaded-video" + extension);
+      const title = safeName(req.headers["x-file-title"], fileName.replace(/\\.[^.]+$/,""));
+      const creator = safeName(req.headers["x-file-creator"], "Customer upload");
+      const result = await pool.query(
+        "INSERT INTO content_items(id,workspace_id,external_id,provider,title,description,source_url,media_url,creator_name,rights_status,metadata) VALUES($1,$2,$3,'local_upload',$4,'','local://' || $3,$5,$6,'pending',$7::jsonb) RETURNING *",
+        [id,workspaceId,id,title,filePath,creator,JSON.stringify({ importType:"local_upload", fileName, localFilePath:filePath, sizeBytes:bytes, mimeType:mime })]
+      );
+      await pool.query(
+        "INSERT INTO media_assets(id,content_item_id,asset_type,storage_key,mime_type,size_bytes,metadata) VALUES($1,$2,'original_upload',$3,$4,$5,$6::jsonb)",
+        [randomUUID(),id,filePath,mime,bytes,JSON.stringify({ local_file_path:filePath, fileName })]
+      );
+      return sendJson(res, 201, { item:publicItem(result.rows[0]), bytes, fileName });
+    } catch (error) {
+      await unlink(filePath).catch(() => {});
+      throw error;
+    }
+  }
+
   if (method === "POST" && path === "/api/v1/items") {
     const body = await readBody(req), sourceUrl = String(body.sourceUrl || "").trim();
     if (!sourceUrl.startsWith("https://")) return sendJson(res, 400, { error:"A public HTTPS source URL is required. Import only content you own or are authorized to use." });
