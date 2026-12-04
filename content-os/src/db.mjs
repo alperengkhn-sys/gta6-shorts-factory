@@ -150,13 +150,24 @@ export async function initDb() {
     CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, created_at);
     CREATE INDEX IF NOT EXISTS idx_publish_results_item ON publish_results(content_item_id);
   `);
-  await pool.query("ALTER TABLE content_items DROP CONSTRAINT IF EXISTS content_items_provider_external_id_key");
-  const tenantConstraint = await pool.query(
-    "SELECT 1 FROM pg_constraint WHERE conname=$1 AND conrelid='content_items'::regclass",
-    ["content_items_workspace_provider_external_id_key"]
-  );
-  if (!tenantConstraint.rowCount) {
-    await pool.query("ALTER TABLE content_items ADD CONSTRAINT content_items_workspace_provider_external_id_key UNIQUE (workspace_id,provider,external_id)");
+  const migrationClient = await pool.connect();
+  try {
+    await migrationClient.query("BEGIN");
+    await migrationClient.query("SELECT pg_advisory_xact_lock($1)", [812742061]);
+    await migrationClient.query("ALTER TABLE content_items DROP CONSTRAINT IF EXISTS content_items_provider_external_id_key");
+    const tenantConstraint = await migrationClient.query(
+      "SELECT 1 FROM pg_constraint WHERE conname=$1 AND conrelid='content_items'::regclass",
+      ["content_items_workspace_provider_external_id_key"]
+    );
+    if (!tenantConstraint.rowCount) {
+      await migrationClient.query("ALTER TABLE content_items ADD CONSTRAINT content_items_workspace_provider_external_id_key UNIQUE (workspace_id,provider,external_id)");
+    }
+    await migrationClient.query("COMMIT");
+  } catch (error) {
+    await migrationClient.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    migrationClient.release();
   }
   await pool.query(
     "INSERT INTO workspaces(id,name,slug) VALUES($1,$2,$3) ON CONFLICT(slug) DO NOTHING",
