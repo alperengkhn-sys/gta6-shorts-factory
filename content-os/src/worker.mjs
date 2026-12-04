@@ -16,6 +16,7 @@ import { publishToPlatform } from "./publishing/index.mjs";
 import { fetchTikTokPostStatus } from "./publishing/tiktok.mjs";
 import { parseSilenceIntervals, chooseActiveSegment } from "./media/segment-selector.mjs";
 import { transcribeAudioFile, buildKaraokeAss } from "./media/captions.mjs";
+import { downloadCustomMedia } from "./media/custom-downloader.mjs";
 
 const execFileAsync = promisify(execFile);
 const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
@@ -123,6 +124,17 @@ async function renderItem(job) {
     if (!uploadPath.startsWith("/app/media/imports/")) throw new Error("Local upload path failed validation.");
     await stat(uploadPath);
     sourcePath = uploadPath;
+  } else if (item.provider === "http_json" && item.media_url && item.connector_id) {
+    const connectorResult = await pool.query("SELECT config,credentials_cipher FROM connectors WHERE id=$1 AND workspace_id=$2", [item.connector_id,item.workspace_id]);
+    const connector = connectorResult.rows[0];
+    if (!connector) throw new Error("The custom API source connector is no longer available.");
+    const downloaded = await downloadCustomMedia({
+      sourceConfig:connector.config,
+      credentials:parseCipher(connector.credentials_cipher),
+      mediaUrl:item.media_url,
+      outputPath:join(workdir,"custom-source.media")
+    });
+    sourcePath = downloaded.path;
   } else {
     const sourceUrl = await assertPublicHttpsUrl(item.media_url || item.source_url);
     const outputTemplate = join(workdir, "source.%(ext)s");
