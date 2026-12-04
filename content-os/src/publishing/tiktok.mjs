@@ -48,3 +48,19 @@ export async function publishTikTok({ videoUrl, title, privacyLevel, userConsent
   if (!result.publish_id) throw new Error("TikTok did not return a publish ID.");
   return { platform: "tiktok", externalId: result.publish_id, url: "", status: "processing", privacyLevel: chosen };
 }
+
+export async function fetchTikTokPostStatus(credentials, publishId, fetchImpl = fetch) {
+  if (!publishId) throw new Error("TikTok publish ID is required for status checks.");
+  const result = await tiktokRequest("/post/publish/status/fetch/",credentials.access_token,{publish_id:String(publishId)},fetchImpl);
+  const status = String(result.status || "UNKNOWN").toUpperCase();
+  const postIds = Array.isArray(result.publicaly_available_post_id)
+    ? result.publicaly_available_post_id
+    : Array.isArray(result.publicly_available_post_id) ? result.publicly_available_post_id : [];
+  return {
+    status,
+    failReason:String(result.fail_reason || ""),
+    postIds:postIds.map(String),
+    uploadedBytes:Number(result.uploaded_bytes || 0),
+    downloadedBytes:Number(result.downloaded_bytes || 0)
+  };
+}
