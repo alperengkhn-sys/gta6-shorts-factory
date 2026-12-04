@@ -206,8 +206,26 @@ async function createWorkspace(){
  }catch(error){toast(error.message,true);}
 }
 async function loadLicense(){
- try{const data=await api("/api/v1/license");if(data.ok){window.__licensePlan=String(data.plan||"").toLowerCase();$("licenseState").textContent=data.plan.toUpperCase();$("licenseState").className="pill good";$("licenseMessage").textContent="Licensed to "+(data.customer||"customer")+" · "+data.installationId;$("licenseBanner").classList.add("hidden");}else{window.__licensePlan="";$("licenseState").textContent=data.reason||"Not activated";$("licenseState").className="pill bad";$("licenseMessage").textContent="This installation needs a valid commercial license.";}}
- catch(e){$("licenseMessage").textContent=e.message;return {ok:false,reason:"license_check_failed"};}\n}
+ try {
+  const data=await api("/api/v1/license");
+  if(data.ok){
+   window.__licensePlan=String(data.plan||"").toLowerCase();
+   $("licenseState").textContent=data.plan.toUpperCase();
+   $("licenseState").className="pill good";
+   $("licenseMessage").textContent="Licensed to "+(data.customer||"customer")+" · "+data.installationId;
+   $("licenseBanner").classList.add("hidden");
+  }else{
+   window.__licensePlan="";
+   $("licenseState").textContent=data.reason||"Not activated";
+   $("licenseState").className="pill bad";
+   $("licenseMessage").textContent="This installation needs a valid commercial license.";
+  }
+  return data;
+ }catch(error){
+  $("licenseMessage").textContent=error.message;
+  return {ok:false,reason:"license_check_failed"};
+ }
+}
 async function activateLicense(){try{const data=await api("/api/v1/license/activate",{method:"POST",body:JSON.stringify({licenseKey:$("licenseKey").value})});note("licenseMessage","Activated "+data.plan+" license.");const license=await loadLicense();await loadWorkspaces();if(license?.ok)await loadView("overview");}catch(e){note("licenseMessage",e.message,true)}}
 async function loadSources(){const d=await api("/api/v1/connectors");$("sourceList").innerHTML=d.connectors.length?d.connectors.map(x=>'<div class="row"><div><b>'+esc(x.name)+'</b><div class="item-meta">'+esc(x.type)+' · '+esc(x.id)+'</div><div class="item-meta">'+esc(x.lastError||x.status)+'</div></div><div class="actions"><button class="secondary" onclick="syncSource(\''+esc(x.id)+'\')">Sync</button><button class="danger" onclick="deleteSource(\''+esc(x.id)+'\')">Remove</button></div></div>').join(""):'<div class="empty">No source connectors yet.</div>';}
 async function addSource(){try{const d=await api("/api/v1/connectors",{method:"POST",body:JSON.stringify({type:$("sourceType").value,name:$("sourceName").value,config:jsonField("sourceConfig"),credentials:jsonField("sourceCredentials")})});note("sourceMessage","Connected. Test returned "+d.test.sampleCount+" source item(s).");await loadSources();}catch(e){note("sourceMessage",e.message,true)}}
