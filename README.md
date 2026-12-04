@@ -2,36 +2,19 @@
 
 Automated Twitch GTA VI clip discovery, rights-aware vertical editing, source-audio-preserving Shorts rendering, synchronized captions, visual duplicate screening and **automatic public YouTube Shorts publishing** for **@VIRUSHGTA6**. The channel owner has authorized unattended public publishing; no per-video manual approval is required.
 
-## Current publishing safeguards
+## Current publishing workflow
 
-Automatic public YouTube publishing is enabled by the channel owner. There is no per-video approval step. The Worker is configured to publish publicly only after the creator/game/audio rights records, source-duration limit, clip quality gate, title-quality gate and duplicate checks pass. The broadcaster tied to the 28 November 2026 copyright takedown is excluded from future automatic batches. Rejected candidates are marked and skipped so they cannot consume the whole batch. The dashboard shows live source and rights-eligibility counts; the current database snapshot has 233 GTA VI-verified sources but no rights-cleared creators or eligible candidates, so the automatic publisher currently has nothing it can safely dispatch.
+Twitch GTA VI clips from small creators are discovered automatically, prepared into clip-specific English editorial packages, rendered as vertical Shorts, screened for media quality and visual duplicates, and uploaded publicly to YouTube. There is no per-creator approval form, no requirement to obtain Twitch editor access from every streamer, and no per-video approval click in the production path.
+
+Selection rules: non-Partner or Affiliate creators, verified follower count at or below 100,000, live audience at or below 750, clips from the last seven days, no more than 15,000 clip views, and at most two clips per creator per discovery cycle. Eligible women creators are prioritized when they satisfy the same objective channel limits. The prior high-profile exclusion list and the broadcaster associated with the 28 November 2026 takedown remain excluded.
+
+The once-daily batch targets **5–10 successful public Shorts** (minimum target 5, safety cap 10; up to 100 attempts). This is a target, not a fabricated guarantee: actual output depends on fresh qualifying clips, media quality, duplicate checks and YouTube acceptance. The batch reports underfilled or empty runs accurately.
 
 
-1. Discover Twitch clips and verify the GTA VI category.
-2. Require a per-broadcaster YouTube reuse permission record, a maximum permitted source-footage duration, a separate audio/music-rights record and a game-footage rights basis.
-3. Enforce the permitted source-footage limit when selecting the highlight; only the permitted amount of creator footage can enter the final Short.
-4. Render a 1080×1920 H.264/AAC Short with the original creator audio preserved. By default, transcribe and translate audible speech into readable English captions; this does not replace or remix the creator's audio. Do not add AI narration or background music unless a separately approved editorial package explicitly supplies original commentary.
-5. Reject persistent streamer face-cam overlays, heavily blurred footage and strong visual-content matches to earlier published Shorts.
-6. Save visual frame fingerprints with published markers. A serialized render batch prevents a second candidate from racing ahead before the previous upload marker is saved.
-7. Generate a clip-specific English title, description, creator credit, relevant tags and 3–5 topic hashtags. Non-English or non-Latin source titles are rejected rather than copied into VI RUSH metadata.
-8. Upload publicly to YouTube automatically after the verified source-rights and quality gates pass; no per-video approval is requested.
+## Source and publication risk
 
-The visual face/blur checks are deterministic OpenCV heuristics, not a perfect AI classifier. The visual duplicate fingerprint compares ordered perceptual hashes of gameplay frames and is designed to catch re-uploads from different Twitch accounts; it is a strong similarity check, not a legal originality determination. No automated system can guarantee that an arbitrary Twitch clip contains no embedded third-party material or that Content ID will never issue a claim. A streamer reuse permission does not authorize material shown inside their stream.
+The production queue is not blocked by per-streamer permission forms. A public Twitch clip can still contain third-party game, music, voice or broadcast material, and automated processing cannot guarantee that no rights-holder claim or takedown will occur. The small-creator filters, event/quality checks, prior-publication fingerprints and exclusion list reduce operational risk; they do not promise zero claims.
 
-## Rights and copyright — important
-
-A Twitch download URL is not the same as permission to republish the clip on YouTube. A streamer's permission also does not, by itself, grant rights to Rockstar/Take-Two game footage or third-party music/audio inside the recording.
-
-The dashboard has a **Yayıncı ve oyun görüntüsü kullanım izinleri** panel. Record each broadcaster separately, including:
-The renderer prefers a focused 50–80 second Short when the source and creator's separately approved limit allow it. For longer clips, it chooses an 80-second window using measured frame motion, non-silent audio and scene-change density; it never exceeds the approved source-use limit.
-
-- the written creator permission evidence;
-- the maximum source-footage seconds allowed;
-- expiry date, if any;
-- separate audio/music rights evidence;
-- the basis for using GTA VI game footage.
-
-Rockstar's public fan-use policy is generally limited to non-commercial use. A monetized or promotional channel should not rely on that general fan-use policy as a commercial licence; obtain written publisher permission or another valid rights basis. When rights are unclear, the source must not be published. See the [Rockstar policy](https://support.rockstargames.com/articles/7bNaeoMFTV0iUDGhStTXvz/policy-on-posting-copyrighted-rockstar-games-material).
 
 ## Twitch discovery and creator prioritization
 
@@ -44,7 +27,7 @@ The women-creator lane checks six source-backed GTA VI Twitch candidates by thei
 
 ## Publishing batch
 
-The Worker runs **once daily at 04:00 UTC (07:00 Europe/Istanbul)**, after the Cloudflare D1 Free daily read quota reset. One daily batch publishes **as many eligible sources as pass every gate**, with no five-upload minimum and a 50-success safety ceiling. Quality, visual-duplicate, permission, source and upload failures are skipped and the next eligible source is tried. If no eligible source remains, the batch ends without fabricating an upload. Deployments do not start extra production batches; the daily schedule is the only automatic trigger.
+The Worker runs **once daily at 04:00 UTC (07:00 Europe/Istanbul)**. The batch targets 5–10 successful public Shorts, retries with replacement candidates after failures, and stops at the 10-upload daily cap or when the candidate pool is exhausted. Quality, visual-duplicate, permission, source and upload failures are skipped and the next eligible source is tried. If no eligible source remains, the batch ends without fabricating an upload. Deployments do not start extra production batches; the daily schedule is the only automatic trigger.
 
 ## YouTube metadata and cover
 
@@ -81,7 +64,7 @@ The Analytics workflow runs daily, checks the actual granted scopes and confirms
 
 The render workflow can publish an Instagram Reel when the Instagram Login API credentials and publishing permission are configured. No TikTok Content Posting API adapter is included: this pipeline republishes third-party Twitch clips and applies VI RUSH branding, while TikTok's API guidelines prohibit arbitrary cross-platform copying and promotional watermarks. Do not add a TikTok API token to this workflow. Full platform limits are documented in [Multi-platform and licensing](docs/MULTI-PLATFORM-AND-LICENSING.md).
 
-The current source queue remains rights-gated. A public Twitch clip is not a commercial redistribution licence, and Rockstar/Take-Two's general fan-use policy is non-commercial. Publishing is attempted only for genuinely cleared candidates; the batch has no five-video minimum and ends when no eligible candidate remains.
+The production queue no longer waits for per-creator forms or manual approvals. Public clips can still receive third-party claims or takedowns; no automated filter can guarantee otherwise.
 
 
 ## Commercial software licensing
@@ -121,7 +104,7 @@ Preserve all existing D1 records, including imported Twitch sources. Schema chan
 
 ## Small-creator Twitch discovery
 
-The GTA VI discovery pipeline only considers clips created in the last 7 days from Twitch channels whose broadcaster type is blank or Affiliate (Partner channels are excluded). Each channel's aggregate follower count is checked through Twitch Helix; channels above 100,000 followers, or whose follower count cannot be verified, are rejected. Candidate clips are capped at 15,000 views, and no more than two clips per channel are admitted per discovery cycle. Each source must still pass the separate creator reuse, game-footage, audio/music, quality, and YouTube policy checks before rendering or public upload. These reach filters reduce large-channel exposure but do not grant copyright permission or guarantee immunity from claims.
+The GTA VI discovery pipeline only considers clips created in the last 7 days from Twitch channels whose broadcaster type is blank or Affiliate (Partner channels are excluded). Each channel's aggregate follower count is checked through Twitch Helix; channels above 100,000 followers, or whose follower count cannot be verified, are rejected. Candidate clips are capped at 15,000 views, and no more than two clips per channel are admitted per discovery cycle. Each source must pass GTA VI verification, the small-creator thresholds, clip/media quality, title quality, visual duplicate and YouTube upload checks. These reach filters reduce large-channel exposure but do not grant copyright permission or guarantee immunity from claims.
 
 
 ### Live small-creator discovery (7.5)
