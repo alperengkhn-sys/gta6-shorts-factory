@@ -53,6 +53,6 @@ test("TikTok Direct Post refuses content without creator ownership or explicit l
     tiktokOriginalContentConfirmed:false,
     credentials:{access_token:"test-token",verified_url_prefix:"https://media.example.com/"},
     fetchImpl:fakeFetch
-  }),/original content or content you are explicitly licensed/i);
+  }),/original content you created or content you are explicitly licensed/i);
   assert.equal(apiCalled,false);
 });
