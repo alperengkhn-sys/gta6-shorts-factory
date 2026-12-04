@@ -279,7 +279,7 @@ async function reservePublication(job, item, destination) {
       return { reserved:false, reason:"publication_already_exists", existing };
     }
     const retried = await client.query(
-      "UPDATE publish_results SET status='submitting',last_job_id=$1,error=NULL,external_id=NULL,public_url=NULL,created_at=NOW() WHERE id=$2 AND status IN ('failed','rejected') RETURNING id",
+      "UPDATE publish_results SET status='submitting',last_job_id=$1,error=NULL,external_id=NULL,public_url=NULL,created_at=NOW() WHERE id=$2 AND status IN ('failed','rejected','retry_authorized') RETURNING id",
       [job.jobId,existing.id]
     );
     await client.query("COMMIT");
