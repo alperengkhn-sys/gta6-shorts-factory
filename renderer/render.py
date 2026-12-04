@@ -803,18 +803,38 @@ def auto_trim_silence(media, workdir, minimum_remaining=25.0):
                 gaps.append((starts.pop(0),end,length))
             except ValueError: pass
     if starts: gaps.append((starts[0],duration,duration-starts[0]))
-    cuts=[(a,b) for a,b,d in gaps if d>=1.25 and a>0.2 and b<duration-0.2]
-    if not cuts: return media,duration,0
-    keep=[]; cursor=0.0
-    for a,b in cuts:
-        left=max(cursor,a-0.12); right=min(duration,b+0.12)
-        if left-cursor>0.25: keep.append((cursor,left))
+
+    trim_start,trim_end=0.0,duration
+    internal_cuts=[]
+    for silence_start,silence_end,length in sorted(gaps):
+        if length<1.25:
+            continue
+        # Remove long lead-in/lead-out silence too; those sections waste the
+        # opening hook or leave the Short ending on dead air.
+        if silence_start<=0.20 and silence_end<duration-0.20:
+            trim_start=max(trim_start,min(duration,silence_end+0.12))
+        elif silence_end>=duration-0.20 and silence_start>0.20:
+            trim_end=min(trim_end,max(0.0,silence_start-0.12))
+        elif silence_start>0.20 and silence_end<duration-0.20:
+            internal_cuts.append((silence_start,silence_end))
+
+    if trim_end<=trim_start:
+        return media,duration,0
+    keep=[]; cursor=trim_start
+    for silence_start,silence_end in internal_cuts:
+        left=max(cursor,silence_start-0.12)
+        right=min(trim_end,silence_end+0.12)
+        if left-cursor>0.25:
+            keep.append((cursor,left))
         cursor=max(cursor,right)
-    if duration-cursor>0.25: keep.append((cursor,duration))
+    if trim_end-cursor>0.25:
+        keep.append((cursor,trim_end))
     kept=sum(b-a for a,b in keep)
-    # Never cut a valid Short below the requested 25-second floor.
-    # For shorter valid Twitch clips, retain at least 25 seconds.
-    if len(keep)<2 or kept<float(minimum_remaining) or duration-kept<1.5: return media,duration,0
+    removed=round(duration-kept,2)
+    # Never cut a valid Short below the requested duration floor.
+    if not keep or kept<float(minimum_remaining) or removed<1.5:
+        return media,duration,0
+
     parts=[]
     for i,(a,b) in enumerate(keep):
         part=workdir/f"trim-{i:02d}.mp4"
@@ -824,7 +844,7 @@ def auto_trim_silence(media, workdir, minimum_remaining=25.0):
     listing.write_text("".join("file '"+p.as_posix()+"'\n" for p in parts),encoding="utf-8")
     output=workdir/"trimmed.mp4"
     run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(listing),"-c","copy",str(output)])
-    return output,kept,round(duration-kept,2)
+    return output,kept,removed
 
 
 def trailing_silence_seconds(log, duration):
