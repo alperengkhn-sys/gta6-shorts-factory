@@ -224,7 +224,7 @@ jobs:
           PACKAGE_TEXT: ${{ inputs.package_text || steps.task.outputs.package_text }}
           HOOK_TEXT: ${{ inputs.hook_text || steps.task.outputs.hook_text }}
           VOICEOVER_TEXT: ${{ inputs.voiceover_text || steps.task.outputs.voiceover_text }}
-          MAX_SOURCE_SECONDS: ${{ inputs.max_source_seconds || steps.task.outputs.max_source_seconds || '175' }}
+          MAX_SOURCE_SECONDS: ${{ inputs.max_source_seconds || steps.task.outputs.max_source_seconds || '80' }}
           OFFLINE_MIN_SCORE: "70"
           VI_RUSH_WHISPER_MODEL: "base"
           VI_RUSH_SOURCE_CAPTIONS: "true"
@@ -411,8 +411,8 @@ jobs:
           print("privacy=" + privacy)
           print("reason=automatic_publication")
           PY
-      - name: Revalidate current creator, game and audio rights before upload
-        id: rights
+      - name: Confirm current small-creator source before upload
+        id: source_check
         if: steps.task.outputs.noop != 'true' && steps.render.outputs.rejected != 'true' && steps.dedupe.outputs.already_published != 'true' && success()
         env:
           WEBHOOK_SECRET: ${{ secrets.RENDER_WEBHOOK_SECRET }}
@@ -420,9 +420,9 @@ jobs:
           RENDER_ATTEMPT: ${{ inputs.render_attempt || steps.task.outputs.render_attempt }}
           SOURCE_URL: ${{ inputs.source_url || steps.task.outputs.source_url }}
           BROADCASTER_ID: ${{ inputs.broadcaster_id || steps.task.outputs.broadcaster_id }}
-          MAX_SOURCE_SECONDS: ${{ inputs.max_source_seconds || steps.task.outputs.max_source_seconds || '175' }}
+          MAX_SOURCE_SECONDS: ${{ inputs.max_source_seconds || steps.task.outputs.max_source_seconds || '80' }}
         run: |
-          python - <<'PY' > rights-check.json
+          python - <<'PY' > source-check.json
           import json, os
           payload = {
               "job_id": os.environ["JOB_ID"],
@@ -434,10 +434,10 @@ jobs:
           print(json.dumps(payload))
           PY
           curl --fail-with-body --silent --show-error --max-time 30 -X POST \
-            "https://gta6-shorts-engine.alperen-gkhn.workers.dev/api/render/permission-check" \
+            "https://gta6-shorts-engine.alperen-gkhn.workers.dev/api/render/source-check" \
             -H "Content-Type: application/json" \
             -H "X-Render-Secret: $WEBHOOK_SECRET" \
-            --data-binary @rights-check.json
+            --data-binary @source-check.json
       - name: Automatically publish YouTube Short
         id: youtube
         if: steps.task.outputs.noop != 'true' && steps.render.outputs.rejected != 'true' && steps.dedupe.outputs.already_published != 'true' && success()
@@ -454,7 +454,7 @@ jobs:
           RENDER_ATTEMPT: ${{ inputs.render_attempt || steps.task.outputs.render_attempt }}
           RENDER_SOURCE_URL: ${{ inputs.source_url || steps.task.outputs.source_url }}
           RENDER_BROADCASTER_ID: ${{ inputs.broadcaster_id || steps.task.outputs.broadcaster_id }}
-          RENDER_MAX_SOURCE_SECONDS: ${{ inputs.max_source_seconds || steps.task.outputs.max_source_seconds || '175' }}
+          RENDER_MAX_SOURCE_SECONDS: ${{ inputs.max_source_seconds || steps.task.outputs.max_source_seconds || '80' }}
         run: python renderer/youtube_upload.py
       - name: Publish optional Instagram Reel
         id: social
