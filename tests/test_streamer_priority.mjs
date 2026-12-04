@@ -52,6 +52,13 @@ test("user-provided Dinah channel and clip are included as GTA VI discovery seed
   assert.ok(GTA6_DISCOVERY_CLIP_IDS.includes("AbstemiousDeafJuiceTheRinger-qBv9zaNh_YxP90Ku"));
 });
 
+
+test("source-backed women creator candidates are wired into GTA VI discovery", () => {
+  for (const login of ["thebonnetsimmer", "missmikkaa", "jazzyguns", "vanillamace"]) {
+    assert.ok(GTA6_DISCOVERY_CHANNEL_LOGINS.includes(login), login);
+  }
+});
+
 test("high-profile GTA VI channels are excluded without blocking the Dinah seed", () => {
   assert.ok(EXCLUDED_HIGH_PROFILE_GTA6_LOGINS.includes("xqc"));
   assert.equal(isExcludedHighProfileGta6Channel("KaiCenat"), true);
