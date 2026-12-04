@@ -742,7 +742,7 @@ def main():
     ap.add_argument("--source-url",required=True, help="Original Twitch clip URL retained for attribution.")
     ap.add_argument("--download-url", help="Short-lived direct MP4 URL returned by Twitch Clips Downloads API.")
     ap.add_argument("--title",required=True)
-    ap.add_argument("--hook-text", default="", help="Factual on-screen opening hook shown for the first 2.8 seconds.")
+    ap.add_argument("--hook-text", default="", help="Short factual event hook shown for the first 1.1 seconds.")
     ap.add_argument("--narration-text", default="", help="Original English commentary for local neural TTS and synchronized captions.")
     ap.add_argument("--tts-voice", default=os.environ.get("VI_RUSH_TTS_VOICE", "am_adam"))
     ap.add_argument("--output",default="short.mp4")
@@ -799,7 +799,7 @@ def main():
         check_audio_coverage(media_for_render, "Edited Twitch clip")
         if edited_duration < 25.0:
             raise RuntimeError(
-                f"Edited gameplay is only {edited_duration:.1f} seconds. The minimum is 45 seconds; refusing to publish."
+                f"Edited gameplay is only {edited_duration:.1f} seconds. The minimum is 25 seconds; refusing to publish."
             )
         # Evaluate the actual selected/trimmed sequence, not quiet or static
         # material discarded before the final Short is assembled.
@@ -890,7 +890,7 @@ def main():
             "age_restriction_status":analysis["vision_review"].get("age_restriction_status","not_recommended")
         }
         main_content=out.parent/"main-content.mp4"
-        # Keep CI's full 80-second end-to-end test fast; production retains the higher-quality medium preset.
+        # CI and production use the same focused Shorts duration; only encoder speed differs.
         encoder_preset = "ultrafast" if os.environ.get("RENDER_TEST_MODE") == "1" else "medium"
         render_cmd=["ffmpeg","-nostdin","-hide_banner","-loglevel","info","-stats_period","1",
              "-filter_threads","1","-threads","2","-y","-i",str(media_for_render)]
@@ -972,7 +972,7 @@ def main():
     output_duration=float(check.get("format",{}).get("duration") or 0)
     audio_stream=next((x for x in check["streams"] if x.get("codec_type")=="audio"),{})
     audio_duration=float(audio_stream.get("duration") or output_duration)
-    if output_duration < 25.0 or output_duration > 180.0:
+    if output_duration < 25.0 or output_duration > 45.0:
         raise RuntimeError(f"Output validation failed: final vertical video is {output_duration:.1f}s; required range is 25-45 seconds after the focused edit.")
     if audio_duration < output_duration - 0.5:
         raise RuntimeError(f"Output validation failed: audio track ends early ({audio_duration:.1f}s of {output_duration:.1f}s).")
