@@ -237,6 +237,27 @@ async function route(req, res) {
   if (!license.ok) return sendJson(res, 402, { error:"A valid VI RUSH license is required.", reason:license.reason });
   const plan = normalizePlan(license.plan);
 
+  if(method==="GET"&&path==="/api/v1/workspaces"){
+    const result=await pool.query("SELECT id,name,slug,created_at FROM workspaces WHERE status=$1 ORDER BY created_at",["active"]);
+    return sendJson(res,200,{workspaces:result.rows,selectedWorkspaceId:workspaceId});
+  }
+  if(method==="POST"&&path==="/api/v1/workspaces"){
+    requireFeature(license,"client_workspaces");
+    await checkLimit(license,"workspaces",defaultWorkspaceId);
+    const body=await readBody(req),id=randomUUID();
+    const name=safeName(body.name,"New client workspace");
+    const slug="client-"+id.slice(0,8);
+    const result=await pool.query("INSERT INTO workspaces(id,name,slug) VALUES($1,$2,$3) RETURNING id,name,slug,created_at",[id,name,slug]);
+    return sendJson(res,201,{workspace:result.rows[0]});
+  }
+  const removeWorkspace=path.match(/^\\/api\\/v1\\/workspaces\\/([0-9a-f-]+)$/i);
+  if(method==="DELETE"&&removeWorkspace){
+    requireFeature(license,"client_workspaces");
+    if(removeWorkspace[1]===defaultWorkspaceId)return sendJson(res,400,{error:"The default workspace cannot be deleted."});
+    const result=await pool.query("DELETE FROM workspaces WHERE id=$1 AND status=$2",[removeWorkspace[1],"active"]);
+    return sendJson(res,result.rowCount?200:404,{ok:result.rowCount>0});
+  }
+
   if (method === "GET" && path === "/api/v1/connectors") {
     const result = await pool.query("SELECT * FROM connectors WHERE workspace_id=$1 ORDER BY created_at DESC", [workspaceId]);
     return sendJson(res, 200, { connectors:result.rows.map(connectorDto) });
