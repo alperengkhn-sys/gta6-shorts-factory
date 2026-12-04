@@ -15,7 +15,7 @@ test("caption builder creates bounded, word-timed ASS karaoke events", () => {
     ]
   },{durationSeconds:4});
   assert.match(ass,/PlayResX: 1080/);
-  assert.match(ass,/\\\\k25\\}This/);
+  assert.ok(ass.includes("{\\\\k25}This"));
   assert.match(ass,/Dialogue: 0,/);
 });
 
