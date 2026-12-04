@@ -70,8 +70,14 @@ const EXCLUDED_HIGH_PROFILE_SET = new Set(
 export const MAX_DISCOVERY_CLIP_VIEWS = 15000;
 export const MAX_SMALL_CREATOR_FOLLOWERS = 100000;
 export const MAX_SMALL_CREATOR_LIVE_VIEWERS = 750;
-export const MAX_SMALL_CREATOR_PROFILE_CHECKS = 20;
-export const MAX_SMALL_CREATOR_CLIP_FETCHES = 20;
+// Keep the worst-case Twitch discovery path safely below Cloudflare Workers
+// Free's 50 external-subrequest invocation limit, leaving room for token refreshes
+// and transient retries. Each accepted creator costs one follower lookup and one
+// clip-page lookup; 12 creators still yield up to 24 candidate clips per cycle.
+export const MAX_DISCOVERY_EXTERNAL_REQUEST_BUDGET = 40;
+export const DISCOVERY_FIXED_EXTERNAL_REQUEST_RESERVE = 16;
+export const MAX_SMALL_CREATOR_PROFILE_CHECKS = 12;
+export const MAX_SMALL_CREATOR_CLIP_FETCHES = 12;
 export const MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE = 2;
 
 export function isExcludedHighProfileGta6Channel(login) {
