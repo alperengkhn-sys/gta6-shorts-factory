@@ -269,7 +269,10 @@ async function renderItem(job) {
     } catch (scanError) {
       silenceLog = String(scanError.stderr || "");
     }
-    segment = chooseActiveSegment(sourceDuration, parseSilenceIntervals(silenceLog), { targetDuration:55, minDuration:20, maxDuration:60 });
+    const maxDuration = Math.max(20,Math.min(90,Number(job.maxDurationSeconds)||60));
+    segment = chooseActiveSegment(sourceDuration,parseSilenceIntervals(silenceLog),{
+      targetDuration:Math.min(55,maxDuration),minDuration:Math.min(20,maxDuration),maxDuration
+    });
   }
   let captionStatus = "disabled";
   let captionsPath = "";
