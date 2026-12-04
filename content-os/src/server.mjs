@@ -31,8 +31,45 @@ const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
 const queue = new Queue(QUEUE_NAME, { connection: redis });
 const licenseClient = new LicenseClient({ baseUrl: process.env.LICENSE_SERVER_URL });
 const sessions = new Map();
+const loginAttempts = new Map();
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 5;
 let installIdCache = null;
+
+function clientAddress(req) {
+  const cloudflareIp = String(req.headers["cf-connecting-ip"] || "").trim();
+  return cloudflareIp || String(req.socket.remoteAddress || "unknown").slice(0,120);
+}
+
+function loginRateLimit(ip, success = false) {
+  const now = Date.now();
+  if (success) {
+    loginAttempts.delete(ip);
+    return { allowed:true };
+  }
+  let record = loginAttempts.get(ip);
+  if (!record || record.resetAt <= now) {
+    record = { count:0, resetAt:now+LOGIN_WINDOW_MS, blockedUntil:0 };
+  }
+  if (record.blockedUntil > now) {
+    return { allowed:false, retryAfterSeconds:Math.ceil((record.blockedUntil-now)/1000) };
+  }
+  record.count += 1;
+  if (record.count >= LOGIN_MAX_ATTEMPTS) {
+    record.blockedUntil = now + LOGIN_WINDOW_MS;
+    loginAttempts.set(ip,record);
+    return { allowed:false, retryAfterSeconds:Math.ceil(LOGIN_WINDOW_MS/1000) };
+  }
+  loginAttempts.set(ip,record);
+  if (loginAttempts.size > 5000) {
+    for (const [key,value] of loginAttempts) {
+      if (value.resetAt <= now || value.blockedUntil <= now && value.count < LOGIN_MAX_ATTEMPTS) loginAttempts.delete(key);
+      if (loginAttempts.size <= 4000) break;
+    }
+  }
+  return { allowed:true, remaining:LOGIN_MAX_ATTEMPTS-record.count };
+}
 
 function sendJson(res, status, payload, headers = {}) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers });
@@ -199,10 +236,27 @@ async function route(req, res) {
     return res.end(html);
   }
   if (method === "POST" && path === "/api/v1/auth/login") {
-    const body = await readBody(req);
-    if (!process.env.ADMIN_PASSWORD || !safeEqual(body.password, process.env.ADMIN_PASSWORD)) return sendJson(res, 401, { error:"Invalid login." });
+    const ip = clientAddress(req);
+    const now = Date.now();
+    const existingAttempt = loginAttempts.get(ip);
+    if (existingAttempt?.blockedUntil > now) {
+      const retryAfterSeconds = Math.ceil((existingAttempt.blockedUntil-now)/1000);
+      return sendJson(res,429,{error:"Too many login attempts. Try again later.",retryAfterSeconds},{"Retry-After":String(retryAfterSeconds)});
+    }
+    const body = await readBody(req,16_384);
+    if (!process.env.ADMIN_PASSWORD || !safeEqual(body.password, process.env.ADMIN_PASSWORD)) {
+      const rate = loginRateLimit(ip);
+      return sendJson(res,rate.allowed?401:429,{error:rate.allowed?"Invalid login.":"Too many login attempts. Try again later.",retryAfterSeconds:rate.retryAfterSeconds||0},rate.retryAfterSeconds?{"Retry-After":String(rate.retryAfterSeconds)}:{});
+    }
+    loginRateLimit(ip,true);
+    if (sessions.size >= 10000) {
+      for (const [key,expiry] of sessions) {
+        if (expiry < now) sessions.delete(key);
+        if (sessions.size < 9000) break;
+      }
+    }
     const token = randomBytes(32).toString("base64url");
-    sessions.set(token, Date.now() + SESSION_TTL_MS);
+    sessions.set(token, now + SESSION_TTL_MS);
     setCookie(res, token, req);
     return sendJson(res, 200, { ok:true, expiresInSeconds:SESSION_TTL_MS / 1000 });
   }
@@ -701,6 +755,9 @@ async function main() {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    if (req.headers["x-forwarded-proto"] === "https" || req.socket.encrypted) {
+      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
     res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
     res.setHeader("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
     try { await route(req, res); }
