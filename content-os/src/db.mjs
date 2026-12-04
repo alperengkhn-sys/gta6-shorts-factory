@@ -145,18 +145,17 @@ export async function initDb() {
     );
     CREATE INDEX IF NOT EXISTS idx_performance_workspace ON performance_feedback(workspace_id, collected_at DESC);
     CREATE INDEX IF NOT EXISTS idx_performance_item ON performance_feedback(content_item_id, platform, collected_at DESC);
-    ALTER TABLE content_items DROP CONSTRAINT IF EXISTS content_items_provider_external_id_key;
-    DO $
-    BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='content_items_workspace_provider_external_id_key') THEN
-        ALTER TABLE content_items ADD CONSTRAINT content_items_workspace_provider_external_id_key UNIQUE (workspace_id,provider,external_id);
-      END IF;
-    END $;
     CREATE INDEX IF NOT EXISTS idx_content_workspace_created ON content_items(workspace_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_jobs_workspace_created ON jobs(workspace_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, created_at);
     CREATE INDEX IF NOT EXISTS idx_publish_results_item ON publish_results(content_item_id);
   `);
+  await pool.query("ALTER TABLE content_items DROP CONSTRAINT IF EXISTS content_items_provider_external_id_key");
+  try {
+    await pool.query("ALTER TABLE content_items ADD CONSTRAINT content_items_workspace_provider_external_id_key UNIQUE (workspace_id,provider,external_id)");
+  } catch (error) {
+    if (error.code !== "42710") throw error;
+  }
   await pool.query(
     "INSERT INTO workspaces(id,name,slug) VALUES($1,$2,$3) ON CONFLICT(slug) DO NOTHING",
     ["00000000-0000-4000-8000-000000000001", "Default Workspace", "default"]
