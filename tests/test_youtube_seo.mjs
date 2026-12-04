@@ -31,6 +31,18 @@ test("blocks likely Spanish source titles instead of copying them into English m
   assert.match(metadata.qualityReason, /not English/i);
 });
 
+
+test("does not misclassify English GTA place names or common prepositions as foreign", () => {
+  for (const originalTitle of [
+    "Police Chase in Los Santos Ends in a Crash",
+    "Cop or Civilian in Vice City",
+    "The Police Chase Through Los Santos",
+  ]) {
+    const metadata = buildYouTubeMetadata({ originalTitle, creatorName: "ExampleStreamer" });
+    assert.equal(metadata.qualityPass, true, originalTitle);
+  }
+});
+
 test("creates a concise clip-specific police chase title and relevant tags", () => {
   const metadata = buildYouTubeMetadata({
     originalTitle: "Police chase goes wrong in GTA 6",
