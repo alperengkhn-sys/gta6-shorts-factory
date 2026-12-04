@@ -151,10 +151,12 @@ export async function initDb() {
     CREATE INDEX IF NOT EXISTS idx_publish_results_item ON publish_results(content_item_id);
   `);
   await pool.query("ALTER TABLE content_items DROP CONSTRAINT IF EXISTS content_items_provider_external_id_key");
-  try {
+  const tenantConstraint = await pool.query(
+    "SELECT 1 FROM pg_constraint WHERE conname=$1 AND conrelid='content_items'::regclass",
+    ["content_items_workspace_provider_external_id_key"]
+  );
+  if (!tenantConstraint.rowCount) {
     await pool.query("ALTER TABLE content_items ADD CONSTRAINT content_items_workspace_provider_external_id_key UNIQUE (workspace_id,provider,external_id)");
-  } catch (error) {
-    if (!["42710","42P07"].includes(error.code)) throw error;
   }
   await pool.query(
     "INSERT INTO workspaces(id,name,slug) VALUES($1,$2,$3) ON CONFLICT(slug) DO NOTHING",
