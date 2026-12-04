@@ -78,5 +78,7 @@ test("blocks missing audio evidence and commercial use under noncommercial basis
 
 test("blocks a source that is no longer small or GTA VI verified", () => {
   assert.equal(check({ ...validSnapshot, twitch_creator_followers: 100001 }, 3).ok, false);
+  assert.equal(check({ ...validSnapshot, twitch_creator_followers: null }, 3).ok, false);
+  assert.equal(check({ ...validSnapshot, twitch_creator_followers: "" }, 3).ok, false);
   assert.equal(check({ ...validSnapshot, twitch_game_id: null }, 3).ok, false);
 });
