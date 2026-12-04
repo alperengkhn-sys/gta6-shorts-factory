@@ -15,7 +15,7 @@ EXCLUDED = {".env", ".dev.vars", "node_modules", "dist", "data", "media", "tmp",
 EXCLUDED_SUFFIXES = {".pyc", ".log", ".mp4", ".zip", ".sqlite", ".db"}
 def include(path: Path) -> bool:
     rel = path.relative_to(ROOT)
-    return not any(part in EXCLUDED for part in rel.parts) and path.suffix.lower() not in EXCLUDED_SUFFIXES and not path.name.startswith(".env.") and path.name != ".env"
+    return not any(part in EXCLUDED for part in rel.parts) and path.suffix.lower() not in EXCLUDED_SUFFIXES and (path.name == ".env.example" or not path.name.startswith(".env.")) and path.name != ".env"
 
 def main():
     parser=argparse.ArgumentParser()
