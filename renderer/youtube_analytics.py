@@ -312,14 +312,14 @@ def build_video_report_params(common: dict[str, str], video_ids: list[str]) -> d
     ids = list(dict.fromkeys(value for value in video_ids if value))
     if not ids:
         return None
-    params = {
+    # Pull all channel video rows once, then match them to the confirmed upload
+    # inventory. A long comma-separated video filter can return an empty set even
+    # when the channel has real daily Shorts views.
+    return {
         **common,
-        "filters": "video==" + ",".join(ids[:500]),
-        "maxResults": "200",
+        "dimensions": "video",
+        "maxResults": "500",
     }
-    if len(ids) > 1:
-        params["dimensions"] = "video"
-    return params
 
 
 def append_summary(markdown: str) -> None:
