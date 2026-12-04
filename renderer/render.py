@@ -7,6 +7,7 @@ try:
 except ImportError:
     from visual_quality import inspect_visual_quality, compute_content_fingerprint, find_published_duplicate, select_sharp_frame_time
 from urllib.parse import urlsplit
+from PIL import Image, ImageDraw, ImageFont
 import urllib.request
 try:
     from .voiceover import generate_voiceover, generate_original_soundtrack
@@ -584,15 +585,46 @@ def _drawtext_escape(text):
             .replace("]", "\\]").replace(",", "\\,").replace(";", "\\;"))
 
 
+def fit_hook_font_size(text, max_width=1000, max_font=58, min_font=30):
+    """Keep opening hooks within the safe horizontal area of a 1080px frame."""
+    length = max(1, len(clean(text)))
+    estimate = int(float(max_width) / (0.58 * length))
+    return max(int(min_font), min(int(max_font), estimate))
+
+
+def wrap_cover_lines(title, max_chars=24, max_lines=3):
+    """Wrap vertical-cover titles so they remain readable instead of being cropped."""
+    words = clean(title).split()
+    lines = []
+    current = ""
+    for word in words:
+        chunks = [word[i:i + max_chars] for i in range(0, len(word), max_chars)]
+        for chunk in chunks:
+            candidate = (current + " " + chunk).strip()
+            if len(candidate) <= max_chars:
+                current = candidate
+            else:
+                if current:
+                    lines.append(current)
+                current = chunk
+    if current:
+        lines.append(current)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = (lines[-1][:max(0, max_chars - 3)].rstrip() + "...").strip()
+    return lines
+
+
 def video_filter(duration, assets, mature=False, hook_text="", subtitle_path=None):
     base = "scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920,setsar=1,unsharp=5:5:0.30:3:3:0.0"
     hook = clean(hook_text).strip()
+    hook_font_size = fit_hook_font_size(hook)
     if not assets:
         if hook:
             safe_hook = _drawtext_escape(hook)
             base += (
                 f",drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
-                f"text='{safe_hook}':fontcolor=white:fontsize=58:borderw=4:bordercolor=black:"
+                f"text='{safe_hook}':fontcolor=white:fontsize={hook_font_size}:borderw=4:bordercolor=black:"
                 "box=1:boxcolor=black@0.68:boxborderw=18:x=(w-text_w)/2:y=270:"
                 "enable='between(t,0,1.1)'"
             )
@@ -628,7 +660,7 @@ def video_filter(duration, assets, mature=False, hook_text="", subtitle_path=Non
         safe_hook = _drawtext_escape(hook)
         parts.append(
             f"[{current}]drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
-            f"text='{safe_hook}':fontcolor=white:fontsize=58:borderw=4:bordercolor=black:"
+            f"text='{safe_hook}':fontcolor=white:fontsize={hook_font_size}:borderw=4:bordercolor=black:"
             "box=1:boxcolor=black@0.68:boxborderw=18:x=(w-text_w)/2:y=270:"
             "enable='between(t,0,1.1)'[hook]"
         )
@@ -656,18 +688,45 @@ def video_filter(duration, assets, mature=False, hook_text="", subtitle_path=Non
 
 
 def make_cover(video, title, duration, destination):
-    safe = (clean(title)[:52].replace("\\", "\\\\").replace(":", "\\:")
-            .replace("'", "\\'").replace("%", "\\%").replace("[", "\\[")
-            .replace("]", "\\]").replace(",", "\\,").replace(";", "\\;"))
-    font = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-    vf = ("scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
-          f"drawtext=fontfile={font}:text='{safe}':fontcolor=white:fontsize=66:"
-          "borderw=4:bordercolor=black:box=1:boxcolor=black@0.48:boxborderw=24:"
-          "x=(w-text_w)/2:y=(h-text_h)/2+260")
-    best_frame_time = select_sharp_frame_time(video, start_seconds=0.25, end_seconds=min(8.0, duration - 0.05))
-    run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-         "-ss", str(best_frame_time),
-         "-i", str(video), "-frames:v", "1", "-vf", vf, "-q:v", "2", str(destination)])
+    """Create a sharp 9:16 frame and overlay a readable, wrapped title."""
+    best_frame_time = select_sharp_frame_time(
+        video, start_seconds=0.25, end_seconds=min(8.0, duration - 0.05)
+    )
+    frame_filter = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920"
+    run([
+        "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+        "-ss", str(best_frame_time), "-i", str(video), "-frames:v", "1",
+        "-vf", frame_filter, "-q:v", "2", str(destination)
+    ])
+
+    image = Image.open(destination).convert("RGB")
+    draw = ImageDraw.Draw(image)
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    font = ImageFont.truetype(font_path, 64)
+    lines = wrap_cover_lines(clean(title)[:68], max_chars=24, max_lines=3)
+    text = "\n".join(lines)
+    spacing = 12
+    stroke = 4
+    bounds = draw.multiline_textbbox(
+        (0, 0), text, font=font, spacing=spacing, align="center",
+        stroke_width=stroke
+    )
+    text_width = bounds[2] - bounds[0]
+    text_height = bounds[3] - bounds[1]
+    padding_x, padding_y = 28, 24
+    x = (image.width - text_width) // 2
+    y = int(image.height * 0.54 - text_height / 2)
+    draw.rounded_rectangle(
+        (x - padding_x, y - padding_y,
+         x + text_width + padding_x, y + text_height + padding_y),
+        radius=22, fill=(0, 0, 0, 190)
+    )
+    draw.multiline_text(
+        (x, y), text, font=font, fill=(255, 255, 255),
+        spacing=spacing, align="center", stroke_width=stroke,
+        stroke_fill=(0, 0, 0)
+    )
+    image.save(destination, format="JPEG", quality=92, optimize=True)
 
 
 
