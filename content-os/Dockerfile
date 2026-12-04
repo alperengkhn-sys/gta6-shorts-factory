@@ -10,9 +10,9 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 COPY package*.json ./
-RUN npm install --omit=dev
+RUN npm install --omit=dev --no-audit --no-fund
 
-COPY src ./src
+COPY dist ./dist
 COPY public ./public
 
 RUN mkdir -p /app/data /app/media /app/tmp \
@@ -22,4 +22,4 @@ RUN mkdir -p /app/data /app/media /app/tmp \
 USER node
 EXPOSE 8787
 ENTRYPOINT ["/usr/bin/tini","--"]
-CMD ["node","src/server.mjs"]
+CMD ["node","dist/server.mjs"]
