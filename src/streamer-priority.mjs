@@ -71,7 +71,7 @@ export const MAX_DISCOVERY_CLIP_VIEWS = 15000;
 export const MAX_SMALL_CREATOR_FOLLOWERS = 100000;
 export const MAX_SMALL_CREATOR_LIVE_VIEWERS = 750;
 export const MAX_SMALL_CREATOR_PROFILE_CHECKS = 20;
-export const MAX_SMALL_CREATOR_CLIP_FETCHES = 10;
+export const MAX_SMALL_CREATOR_CLIP_FETCHES = 20;
 export const MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE = 2;
 
 export function isExcludedHighProfileGta6Channel(login) {
