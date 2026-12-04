@@ -13,6 +13,7 @@ import { discoverWithConnector } from "./connectors/runner.mjs";
 import { scoreContent, buildPlatformVariant } from "./pipeline/engine.mjs";
 import { reviewMetadata } from "./ai/reviewer.mjs";
 import { publishToPlatform } from "./publishing/index.mjs";
+import { fetchTikTokPostStatus } from "./publishing/tiktok.mjs";
 import { parseSilenceIntervals, chooseActiveSegment } from "./media/segment-selector.mjs";
 import { transcribeAudioFile, buildKaraokeAss } from "./media/captions.mjs";
 
@@ -243,7 +244,38 @@ async function publishItem(job) {
     "INSERT INTO publish_results(id,content_item_id,destination_id,platform,status,external_id,public_url) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(content_item_id,destination_id) DO UPDATE SET status=EXCLUDED.status,external_id=EXCLUDED.external_id,public_url=EXCLUDED.public_url,error=NULL,created_at=NOW()",
     [randomUUID(), item.id, destination.id, destination.platform, result.status, result.externalId || null, result.url || null]
   );
+  if (destination.platform === "tiktok" && result.status === "processing" && result.externalId) {
+    await scheduleTikTokStatusCheck(item.workspace_id,item.id,destination.id,result.externalId,0);
+  }
   return result;
+}
+
+async function scheduleTikTokStatusCheck(workspaceId,itemId,destinationId,publishId,attempt) {
+  const jobId=randomUUID();
+  const payload={workspaceId,itemId,destinationId,publishId,attempt};
+  await pool.query(
+    "INSERT INTO jobs(id,workspace_id,content_item_id,type,status,stage,output) VALUES($1,$2,$3,'poll_tiktok_status','queued','status_check',$4::jsonb)",
+    [jobId,workspaceId,itemId,JSON.stringify(payload)]
+  );
+  await analysisQueue.add("poll_tiktok_status",{jobId,...payload},{jobId,delay:60000,attempts:2,backoff:{type:"exponential",delay:10000},removeOnComplete:500,removeOnFail:1000});
+}
+
+async function pollTikTokStatus(job) {
+  const destinationResult=await pool.query("SELECT * FROM destinations WHERE id=$1 AND workspace_id=$2 AND platform='tiktok'",[job.destinationId,job.workspaceId]);
+  const destination=destinationResult.rows[0];
+  if(!destination)throw new Error("TikTok destination is no longer available.");
+  const credentials=parseCipher(destination.credentials_cipher);
+  const status=await fetchTikTokPostStatus(credentials,job.publishId);
+  const finalStatus=status.status==="PUBLISH_COMPLETE"?"published":status.status==="FAILED"?"failed":"processing";
+  const postId=status.postIds[0]||null;
+  await pool.query(
+    "UPDATE publish_results SET status=$1,external_id=COALESCE($2,external_id),public_url=NULL,error=$3,created_at=NOW() WHERE content_item_id=$4 AND destination_id=$5",
+    [finalStatus,postId,finalStatus==="failed"?(status.failReason||"TikTok rejected the post."):(finalStatus==="processing"?"TikTok status: "+status.status:null),job.itemId,job.destinationId]
+  );
+  if(finalStatus==="processing"&&Number(job.attempt||0)<9){
+    await scheduleTikTokStatusCheck(job.workspaceId,job.itemId,job.destinationId,job.publishId,Number(job.attempt||0)+1);
+  }
+  return {publishId:job.publishId,status:status.status,finalStatus,failReason:status.failReason,attempt:Number(job.attempt||0)+1,willRetry:finalStatus==="processing"&&Number(job.attempt||0)<9};
 }
 
 await initDb();
@@ -256,6 +288,7 @@ const worker = new Worker(queueName, async task => {
     else if (task.name === "analyze_item") output = await analyzeItem(job);
     else if (task.name === "render_item") output = await renderItem(job);
     else if (task.name === "publish_item") output = await publishItem(job);
+    else if (task.name === "poll_tiktok_status") output = await pollTikTokStatus(job);
     else throw new Error("Unknown Content OS job type: " + task.name);
     await updateJob(job.jobId, { status: "completed", stage: "completed", progress: 100, output: JSON.stringify(output), completed_at: new Date(), error: null });
     return output;
