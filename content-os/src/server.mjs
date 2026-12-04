@@ -22,6 +22,7 @@ import { fetchTwitchClips } from "./connectors/twitch.mjs";
 import { fetchYouTubePlaylist } from "./connectors/youtube.mjs";
 import { queryTikTokCreator } from "./publishing/tiktok.mjs";
 import { validateRightsEvidence, validateScheduleInterval } from "./pipeline/engine.mjs";
+import { validateAutomationSettings } from "./pipeline/automation-policy.mjs";
 
 const PORT = Number(process.env.PORT || 8787);
 const DATA_DIR = process.env.DATA_DIR || "/app/data";
@@ -412,33 +413,25 @@ async function route(req, res) {
       if (destCheck.rowCount !== new Set(destinations).size) return sendJson(res, 400, { error:"One or more destinations do not exist in this workspace." });
       destinationRows = destCheck.rows;
     }
-    const settings = { ...(body.settings || {}) };
-    settings.auto_render = settings.auto_render === true;
-    settings.auto_publish = settings.auto_publish === true;
-    settings.auto_publish_confirmed = settings.auto_publish_confirmed === true;
-    settings.tiktok_original_content_confirmed = settings.tiktok_original_content_confirmed === true;
-    settings.minimum_score = Math.max(0,Math.min(100,Number(settings.minimum_score ?? 55) || 0));
-    settings.max_duration_seconds = Math.max(20,Math.min(90,Number(settings.max_duration_seconds ?? 60) || 60));
-    settings.schedule_interval_minutes = scheduleCheck.intervalMinutes;
-    if (settings.auto_render) {
-      requireFeature(license,"video_render");
-      const unattested = connCheck.rows.filter(row => {
-        const attestation = row.config?.rights_attestation || {};
-        return attestation.confirmed !== true || String(attestation.evidence || "").trim().length < 4;
-      });
-      if (unattested.length) return sendJson(res,403,{
+    const automationCheck = validateAutomationSettings({
+      connectors:connCheck.rows,
+      destinations:destinationRows,
+      settings:body.settings || {}
+    });
+    if (!automationCheck.ok) {
+      const rightsError = automationCheck.errors.find(error=>error.code==="source_rights_attestation_required");
+      if (rightsError) return sendJson(res,403,{
         error:"Automatic rendering requires an explicit ownership/license attestation and evidence reference on every source connector.",
-        connectorsMissingRightsEvidence:unattested.map(row=>row.id)
+        connectorsMissingRightsEvidence:rightsError.connectorIds
       });
+      return sendJson(res,400,{error:"Automatic pipeline settings are incomplete or invalid.",details:automationCheck.errors});
     }
-    if (settings.auto_publish) {
-      if (!settings.auto_render) return sendJson(res,400,{error:"Automatic publishing requires automatic rendering to be enabled in the same pipeline."});
-      if (!settings.auto_publish_confirmed) return sendJson(res,400,{error:"Explicit confirmation is required to automatically publish all rights-cleared qualifying items from this pipeline."});
-      if (!destinations.length) return sendJson(res,400,{error:"Select at least one publishing destination for automatic publishing."});
-      if (destinationRows.some(row=>row.platform==="tiktok") && !settings.tiktok_original_content_confirmed) {
-        return sendJson(res,400,{error:"Automatic TikTok publishing requires a separate confirmation that the source material is original or licensed for your TikTok account."});
-      }
-    }
+    if (automationCheck.normalized.auto_render) requireFeature(license,"video_render");
+    const settings = {
+      ...(body.settings || {}),
+      ...automationCheck.normalized,
+      schedule_interval_minutes:scheduleCheck.intervalMinutes
+    };
     await checkLimit(license, "pipelines", workspaceId);
     const id = randomUUID();
     const result = await pool.query(
