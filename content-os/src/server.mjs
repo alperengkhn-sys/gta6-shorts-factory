@@ -153,7 +153,7 @@ async function checkLimit(license, table, workspaceId, requested = 1) {
 
 async function testConnector(type, config, credentials) {
   if (type === "rss") return fetchRssItems(config.feed_url);
-  if (type === "http_json") return fetchHttpJson(config, credentials.api_secret);
+  if (type === "http_json") return fetchHttpJson(config, credentials);
   if (type === "twitch") return fetchTwitchClips(config, credentials);
   if (type === "youtube") return fetchYouTubePlaylist(config, credentials);
   if (type === "local_upload") return [];
