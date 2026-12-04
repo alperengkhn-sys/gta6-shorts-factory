@@ -13,7 +13,8 @@ import { discoverWithConnector } from "./connectors/runner.mjs";
 import { scoreContent, buildPlatformVariant } from "./pipeline/engine.mjs";
 import { reviewMetadata } from "./ai/reviewer.mjs";
 import { publishToPlatform } from "./publishing/index.mjs";
-import { parseSilenceIntervals, chooseActiveSegment } from "./media/segment-selector.mjs";\nimport { transcribeAudioFile, buildKaraokeAss } from "./media/captions.mjs";
+import { parseSilenceIntervals, chooseActiveSegment } from "./media/segment-selector.mjs";
+import { transcribeAudioFile, buildKaraokeAss } from "./media/captions.mjs";
 
 const execFileAsync = promisify(execFile);
 const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
@@ -178,8 +179,9 @@ async function renderItem(job) {
   const subtitleFilter = captionsPath ? ",subtitles='" + captionsPath.replace(/\\/g,"/").replace(/:/g,"\\:") + "'" : "";
   const ffmpegArgs = ["-y","-ss",String(segment.startSeconds),"-i",sourcePath];
   if (watermarkPath) {
-    ffmpegArgs.push("-i",watermarkPath,"-t",String(segment.durationSeconds),"-filter_complex",
-      "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1[base];[1:v]scale=220:-1,format=rgba,colorchannelmixer=aa=0.88[mark];[base][mark]overlay=W-w-32:H-h-32[watermarked];[watermarked]subtitles=\u0027" + captionsPath.replace(/\\/g,"/").replace(/:/g,"\\:") + "\u0027[vout]",
+    const watermarkGraph = "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1[base];[1:v]scale=220:-1,format=rgba,colorchannelmixer=aa=0.88[mark];[base][mark]overlay=W-w-32:H-h-32[watermarked]" +
+      (captionsPath ? ";[watermarked]subtitles='" + captionsPath.replace(/\\/g,"/").replace(/:/g,"\\:") + "'[vout]" : ";[watermarked]null[vout]");
+    ffmpegArgs.push("-i",watermarkPath,"-t",String(segment.durationSeconds),"-filter_complex",watermarkGraph,
       "-map","[vout]","-map","0:a?");
   } else {
     ffmpegArgs.push("-t",String(segment.durationSeconds),"-vf",
