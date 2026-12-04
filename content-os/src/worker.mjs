@@ -1,14 +1,16 @@
 import { Worker, Queue } from "bullmq";
 import Redis from "ioredis";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, stat, writeFile, readFile } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { createReadStream } from "node:fs";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
-import { pool, initDb } from "./db.mjs";
+import { pool, initDb, getSetting } from "./db.mjs";
 import { decryptSecret, assertPublicHttpsUrl } from "./security.mjs";
+import { LicenseClient } from "./licensing/client.mjs";
+import { normalizePlan } from "./plans.mjs";
 import { discoverWithConnector } from "./connectors/runner.mjs";
 import { scoreContent, buildPlatformVariant } from "./pipeline/engine.mjs";
 import { reviewMetadata } from "./ai/reviewer.mjs";
@@ -21,6 +23,29 @@ import { downloadCustomMedia } from "./media/custom-downloader.mjs";
 const execFileAsync = promisify(execFile);
 const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
 const queueName = "vi-rush-content-os";
+const licenseClient = new LicenseClient({ baseUrl:process.env.LICENSE_SERVER_URL, intervalMs:60_000 });
+
+async function assertActiveInstallationLicense() {
+  const encryptedKey = await getSetting("license_key_cipher");
+  const licenseKey = encryptedKey ? decryptSecret(encryptedKey) : String(process.env.LICENSE_KEY || "").trim();
+  if (!licenseKey) throw new Error("Background processing requires an activated VI RUSH license.");
+  const dataDir = process.env.DATA_DIR || "/app/data";
+  const persistentId = (await readFile(join(dataDir,"installation-id"),"utf8")).trim();
+  let hostMachineId = "";
+  try { hostMachineId = (await readFile("/host-machine-id","utf8")).trim(); }
+  catch { hostMachineId = (await readFile("/etc/machine-id","utf8")).trim(); }
+  if (!/^[0-9a-f-]{36}$/i.test(persistentId) || !/^[0-9a-f-]{16,128}$/i.test(hostMachineId)) {
+    throw new Error("Installation identity is unavailable; background processing is disabled.");
+  }
+  const installationId = createHash("sha256")
+    .update("VI-RUSH-CONTENT-OS-HOST-V1:" + persistentId + ":" + hostMachineId)
+    .digest("hex");
+  const result = await licenseClient.verify(licenseKey,installationId);
+  if (!result.ok || !normalizePlan(result.plan)) {
+    throw new Error("Background processing is blocked because the installation license is inactive (" + String(result.reason || "invalid_license") + ").");
+  }
+  return result;
+}
 const analysisQueue = new Queue(queueName, { connection: redis });
 const s3 = new S3Client({
   region: process.env.S3_REGION || "auto",
@@ -294,6 +319,7 @@ await initDb();
 const worker = new Worker(queueName, async task => {
   const job = task.data;
   try {
+    await assertActiveInstallationLicense();
     await updateJob(job.jobId, { status: "active", stage: task.name, progress: 5, started_at: new Date() });
     let output;
     if (task.name === "sync_connector") output = await discoverConnector(job);
