@@ -57,6 +57,11 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: Build protected runtime bundles
+        run: |
+          npm run build
+          npm run check:dist
+
       - name: Build container image
         run: docker build -t vi-rush-content-os:ci .
 
@@ -75,6 +80,9 @@ jobs:
               assert "VI-RUSH-Content-OS/.env.example" in names
               assert "VI-RUSH-Content-OS/PACKAGE-MANIFEST.json" in names
               assert not any(name.endswith("/.env") or "/node_modules/" in name or name.endswith(".mp4") for name in names)
+              assert not any("/src/" in name or "/test/" in name or "/scripts/" in name or name.endswith(".map") for name in names)
+              assert "VI-RUSH-Content-OS/dist/server.mjs" in names
+              assert "VI-RUSH-Content-OS/dist/worker.mjs" in names
           print(f"Verified {len(names)} ZIP entries; {path.stat().st_size} bytes")
           PY
 
