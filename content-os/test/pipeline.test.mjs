@@ -4,7 +4,7 @@ import { transitionJob, validateRightsEvidence, stableContentKey, scoreContent }
 
 test("rights evidence is mandatory before rendering or publishing", () => {
   assert.equal(validateRightsEvidence({ rightsStatus: "pending" }).ok, false);
-  const job = { status: "discovered", rightsStatus: "pending" };
+  const job = { status: "rights_review", rightsStatus: "pending" };
   assert.throws(() => transitionJob(job, "analyzing"), /Rights must be cleared/);
   assert.equal(validateRightsEvidence({ rightsStatus: "cleared", rightsEvidence: "contract-123" }).ok, true);
 });
