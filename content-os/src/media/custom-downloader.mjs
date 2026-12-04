@@ -11,7 +11,8 @@ export async function downloadCustomMedia({ sourceConfig, credentials, mediaUrl,
   const apiOrigin = (() => { try { return new URL(sourceConfig.url).origin; } catch { return ""; } })();
   const headers = target.origin === apiOrigin
     ? await buildCustomApiHeaders(sourceConfig, credentials, fetchImpl)
-    : { Accept:"video/*,application/octet-stream;q=0.9", "User-Agent":"VI-RUSH-Content-OS/1.0" };
+    : { "User-Agent":"VI-RUSH-Content-OS/1.0" };
+  headers.Accept = "video/*,application/octet-stream;q=0.9";
 
   const response = await fetchImpl(target, {
     method:"GET",
