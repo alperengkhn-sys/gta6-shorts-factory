@@ -79,7 +79,7 @@ class YouTubeUploadTests(unittest.TestCase):
             youtube_upload, "request",
             return_value=(403, {}, json.dumps(payload).encode("utf-8")),
         ):
-            with self.assertRaisesRegex(RuntimeError, "HTTP 403"):
+            with self.assertRaisesRegex(RuntimeError, "RIGHTS_REVALIDATION_FAILED"):
                 youtube_upload.verify_current_render_permissions()
 
     def test_target_channel_check_accepts_only_vi_rush_channel(self):
