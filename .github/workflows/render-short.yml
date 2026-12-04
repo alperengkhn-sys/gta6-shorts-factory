@@ -219,7 +219,7 @@ jobs:
           HOOK_TEXT: ${{ inputs.hook_text || steps.task.outputs.hook_text }}
           VOICEOVER_TEXT: ${{ inputs.voiceover_text || steps.task.outputs.voiceover_text }}
           MAX_SOURCE_SECONDS: ${{ inputs.max_source_seconds || steps.task.outputs.max_source_seconds || '175' }}
-          OFFLINE_MIN_SCORE: "68"
+          OFFLINE_MIN_SCORE: "70"
           TEST_QUALITY_REJECTION: ${{ steps.task.outputs.test_quality_rejection }}
         run: |
           if [ "${TEST_QUALITY_REJECTION:-false}" = "true" ]; then
