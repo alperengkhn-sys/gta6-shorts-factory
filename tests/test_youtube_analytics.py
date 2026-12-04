@@ -16,7 +16,7 @@ from renderer.youtube_analytics import (
 
 
 class YouTubeAnalyticsTests(unittest.TestCase):
-    def test_video_report_requires_known_short_ids_and_reads_channel_video_rows(self):
+    def test_video_report_requires_known_short_ids(self):
         common = {
             "ids": "channel==MINE",
             "startDate": "2026-11-01",
@@ -26,15 +26,14 @@ class YouTubeAnalyticsTests(unittest.TestCase):
         self.assertIsNone(build_video_report_params(common, []))
         params = build_video_report_params(common, ["abc123", "def456"])
         self.assertEqual(params["dimensions"], "video")
-        self.assertNotIn("filters", params)
+        self.assertEqual(params["filters"], "video==abc123,def456")
         self.assertEqual(params["maxResults"], "200")
 
-    def test_single_video_query_uses_video_dimension_and_matches_id_locally(self):
+    def test_single_video_query_uses_filter_without_extra_dimension(self):
         common = {"ids": "channel==MINE", "metrics": "views"}
         params = build_video_report_params(common, ["oneVideo"])
-        self.assertEqual(params["dimensions"], "video")
-        self.assertNotIn("filters", params)
-        self.assertEqual(params["maxResults"], "200")
+        self.assertNotIn("dimensions", params)
+        self.assertEqual(params["filters"], "video==oneVideo")
 
     def test_missing_report_rows_are_not_reported_as_zero_views(self):
         shorts = {"videoOne": "Test Short"}
