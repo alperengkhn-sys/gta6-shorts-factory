@@ -62,3 +62,23 @@ export function scoreClip(title, views, duration) {
     ].join("; "),
   };
 }
+
+
+/**
+ * Order an individual creator's candidate clips by editorial opportunity,
+ * not by the lowest raw view count. Stable recency/ID tie-breakers make the
+ * discovery result deterministic while preserving a per-creator diversity cap.
+ */
+export function rankCreatorClips(clips) {
+  return [...(Array.isArray(clips) ? clips : [])].sort((a, b) => {
+    const scoreA = scoreClip(a?.title, a?.view_count, a?.duration).score;
+    const scoreB = scoreClip(b?.title, b?.view_count, b?.duration).score;
+    if (scoreA !== scoreB) return scoreB - scoreA;
+
+    const createdA = Date.parse(String(a?.created_at || "")) || 0;
+    const createdB = Date.parse(String(b?.created_at || "")) || 0;
+    if (createdA !== createdB) return createdB - createdA;
+    return String(a?.id || "").localeCompare(String(b?.id || ""));
+  });
+}
+
