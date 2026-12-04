@@ -345,12 +345,26 @@ async function publishItem(job) {
     await markPublicationUnknown(job,item,destination,error);
     throw new Error("Publication outcome is uncertain; the platform may have accepted the post. Check the destination account before using the explicit retry action. "+String(error.message||error));
   }
-  await pool.query(
-    "UPDATE publish_results SET status=$1,external_id=$2,public_url=$3,error=NULL,created_at=NOW() WHERE content_item_id=$4 AND destination_id=$5 AND last_job_id=$6",
-    [result.status,result.externalId||null,result.url||null,item.id,destination.id,job.jobId]
-  );
+  try {
+    const saved = await pool.query(
+      "UPDATE publish_results SET status=$1,external_id=$2,public_url=$3,error=NULL,created_at=NOW() WHERE content_item_id=$4 AND destination_id=$5 AND last_job_id=$6",
+      [result.status,result.externalId||null,result.url||null,item.id,destination.id,job.jobId]
+    );
+    if (!saved.rowCount) throw new Error("The publication result could not be committed to the local ledger.");
+  } catch(error) {
+    await markPublicationUnknown(job,item,destination,error);
+    throw new Error("The platform response was received but the local publication ledger could not be updated. Check the destination account before retrying. "+String(error.message||error));
+  }
   if (destination.platform === "tiktok" && result.status === "processing" && result.externalId) {
-    await scheduleTikTokStatusCheck(item.workspace_id,item.id,destination.id,result.externalId,0);
+    try {
+      await scheduleTikTokStatusCheck(item.workspace_id,item.id,destination.id,result.externalId,0);
+    } catch(error) {
+      await pool.query(
+        "UPDATE publish_results SET error=$1 WHERE content_item_id=$2 AND destination_id=$3 AND last_job_id=$4",
+        ["TikTok accepted the post but status polling could not be queued: "+String(error.message||error).slice(0,800),item.id,destination.id,job.jobId]
+      );
+      console.error(JSON.stringify({level:"error",event:"tiktok_status_poll_schedule_failed",itemId:item.id,destinationId:destination.id,error:String(error.message||error)}));
+    }
   }
   return result;
 }
