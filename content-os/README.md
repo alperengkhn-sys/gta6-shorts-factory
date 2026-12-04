@@ -6,11 +6,11 @@ The commercial customer ZIP is a separate Docker Compose application. It does no
 
 ## Commercial plans
 
-| Plan | One-time price | Active installations | Sources | Brands | Pipelines | Destinations | Jobs/month |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Professional | $799 | 1 | 5 | 1 | 5 | 3 | 1,500 |
-| Studio | $1,299 | 1 | 20 | 5 | 25 | 10 | 10,000 |
-| Agency | $2,499 | 1 | 999,999 | 999,999 | 999,999 | 999,999 | 999,999 |
+| Plan | One-time price | Active installations | Client workspaces | Sources | Brands | Pipelines | Destinations | Jobs/month | Admin seats |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Professional | $799 | 1 | 1 | 5 | 1 | 5 | 3 | 1,500 | 1 |
+| Studio | $1,299 | 1 | 1 | 20 | 5 | 25 | 10 | 10,000 | 1 |
+| Agency | $2,499 | 1 | 25 | 100 | 50 | 100 | 50 | 50,000 | 1 |
 
 The license is perpetual for the purchased release. The proposed sales offer includes 12 months of product updates and standard support. Customers pay their own VPS, storage, AI-provider and external platform costs. Optional update/support renewals may be offered separately.
 
