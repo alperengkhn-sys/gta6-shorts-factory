@@ -3,6 +3,7 @@ import { scoreClip, rankCreatorClips } from "./clip-scoring.mjs";
 import { buildYouTubeMetadata } from "./youtube-seo.mjs";
 import { LICENSE_PRODUCT_CODE, licenseState, canAllocateActivation } from "./license-policy.mjs";
 import { canAcceptRenderCallback, isRecoveredStaleJob } from "./render-callback-policy.mjs";
+import { checkCurrentRenderRights } from "./render-rights-policy.mjs";
 
 import {
   MIN_BATCH_PUBLISHES,
@@ -13,18 +14,18 @@ import {
   batchCompletionStatus
 } from "./render-batch-policy.mjs";
 
-const VERSION = "GTA6-FACTORY-7.14-PRODUCTION-RELIABILITY";
+const VERSION = "GTA6-FACTORY-7.15-LIVE-RIGHTS-GUARD";
 // Production is started only by the once-daily Worker cron.
 const MIN_AUTOMATIC_PUBLISHES_PER_CYCLE = MIN_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_RENDERS_PER_CYCLE = MAX_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_ATTEMPTS_PER_CYCLE = MAX_BATCH_ATTEMPTS;
 
 const HTML = String.raw`<!doctype html>
-<title>GTA6 Shorts Factory 7.14</title>
+<title>GTA6 Shorts Factory 7.15</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b0d12;color:#e8eaf0;font:14px Arial}main{max-width:1150px;margin:30px auto;padding:0 16px}h1{font-size:27px}h2{font-size:18px;margin-top:25px}.panel{background:#141923;border:1px solid #293243;border-radius:12px;padding:18px;margin:14px 0}.muted{color:#9299a8}button{background:#8b5cf6;color:white;border:0;padding:11px 15px;border-radius:7px;cursor:pointer;margin:4px;font-weight:bold}.secondary{background:#30394a}input{background:#0d1119;border:1px solid #343d4d;color:white;padding:11px;border-radius:7px;width:100%;margin:7px 0}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.stat{background:#0e131d;padding:15px;border-radius:9px}.stat strong{display:block;font-size:26px;margin-top:8px}.notice{background:#202b3a;padding:12px;border-radius:8px;margin-top:12px;white-space:pre-wrap}.hidden{display:none}.status-ok{color:#86efac;font-weight:bold}.status-warn{color:#facc15;font-weight:bold}.status-bad{color:#f87171;font-weight:bold}.mini{font-size:12px;color:#9aa3b2}.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid #293140;vertical-align:top}th{color:#aeb8ca}textarea{width:100%;min-height:300px;background:#0d1119;color:white;border:1px solid #343d4d;padding:10px;border-radius:7px;line-height:1.5}a{color:#b69aff}.detail-box{background:#0e131d;border:1px solid #30394a;border-radius:9px;padding:15px;margin-top:12px}.detail-box h3{margin-top:0}.view-button{background:#30394a}.button-link{display:inline-block;background:#166534;color:white;text-decoration:none;padding:8px 11px;border-radius:7px;font-weight:600;font-size:13px}.draft-select{width:18px;height:18px;accent-color:#8b5cf6}
 </style></head><body><main>
-<h1>GTA6 SHORTS FACTORY</h1><div class="muted">GTA6-FACTORY-7.14 · Live Small-Creator Twitch Discovery · Rights-Gated Shorts Render · Public YouTube Publishing</div>
+<h1>GTA6 SHORTS FACTORY</h1><div class="muted">GTA6-FACTORY-7.15 · Live Small-Creator Twitch Discovery · Rights-Gated Shorts Render · Public YouTube Publishing</div>
 <section id="login" class="panel hidden"><h2>Panel girişi</h2><input id="password" type="password" placeholder="APP_PASSWORD"><button id="loginBtn">Giriş yap</button><div id="loginMsg" class="notice hidden"></div></section>
 <div id="app" class="hidden">
 <section class="panel" id="quickClipPanel" style="border:2px solid #16a34a;background:#102019;padding:22px"><h2 style="margin-top:0">TWITCH KLİBİNİ FABRİKAYA GÖNDER</h2><p class="muted">Fabrika GTA VI kliplerini Twitch'te otomatik keşfeder ve 9:16 Shorts'a dönüştürür. Otomatik public yayın açıktır; ancak yalnızca yayıncı yeniden kullanım izni, oyun görüntüsü ve ses/müzik hakları doğrulanmış kaynaklar yüklenir. Video başına onay gerekmez; izinli kaynak yoksa yayın yapılmaz.</p><input id="quickClipUrl" type="url" placeholder="https://www.twitch.tv/.../clip/..."><button id="quickClipProduce" style="width:100%;padding:15px;font-size:15px;background:#16a34a">FABRİKAYA GÖNDER VE YAYINLA</button><div id="quickClipResult" class="notice hidden"></div><div id="quickClipDownloadStatus" class="notice">MP4, ZIP ve YouTube bağlantısı burada gösterilecek.</div></section>
@@ -1380,6 +1381,45 @@ if(path==="/api/me"&&method==="GET"){if(!await authorized(request,env))return js
 if(path==="/auth/twitch/callback"&&method==="GET"){const code=url.searchParams.get("code"),state=url.searchParams.get("state"),oauthError=url.searchParams.get("error"),errorDescription=url.searchParams.get("error_description")||"";if(oauthError)return new Response("<!doctype html><meta charset='utf-8'><body style='font-family:Arial;background:#0b0d12;color:white;padding:40px'><h2>Twitch bağlantısı başarısız</h2><p>"+escHtml(errorDescription||oauthError)+"</p></body>",{status:400,headers:{"Content-Type":"text/html;charset=utf-8"}});if(!code||!state)return new Response("Eksik OAuth parametresi.",{status:400});const stateRow=await env.DB.prepare("SELECT state,expires_at FROM twitch_oauth_states WHERE state=?").bind(state).first();if(!stateRow||Number(stateRow.expires_at)<Date.now())return new Response("OAuth state geçersiz veya süresi dolmuş.",{status:400});await env.DB.prepare("DELETE FROM twitch_oauth_states WHERE state=?").bind(state).run();const tokenData=await exchangeTwitchCode(code,request,env),validation=await twitchValidate(tokenData.access_token),profile=await twitchUser(tokenData.access_token,env);if(!profile||profile.id!==validation.user_id)throw new Error("Twitch kullanıcı doğrulaması başarısız.");await saveTwitchOAuth(env,tokenData,profile);return new Response("<!doctype html><meta charset='utf-8'><script>window.opener&&window.opener.postMessage({type:'twitch-connected'},location.origin);window.close();</script><body style='font-family:Arial;background:#0b0d12;color:white;padding:40px'><h2>Twitch bağlandı.</h2><p>Bu pencereyi kapatabilirsin.</p></body>",{headers:{"Content-Type":"text/html;charset=utf-8"}});}
 if(path==="/api/render/callback"&&method==="POST")return await renderCallback(request,env,env.DB);
 const renderWebhookAuthorized=!!env.RENDER_WEBHOOK_SECRET&&request.headers.get("X-Render-Secret")===env.RENDER_WEBHOOK_SECRET;
+if(path==="/api/render/permission-check"&&method==="POST"){
+ if(!renderWebhookAuthorized)return json({error:"Webhook authentication failed."},401);
+ await ensureSchema(env.DB);
+ const data=await readBody(request);
+ const jobId=String(data.job_id||"").trim();
+ const attempt=Number(data.render_attempt);
+ const requestedMax=Number(data.max_source_seconds);
+ const broadcasterId=String(data.broadcaster_id||"").trim();
+ const expectedSourceUrl=canonicalTwitchClipUrl(data.source_url);
+ if(!jobId||!Number.isInteger(attempt)||!Number.isFinite(requestedMax)||!broadcasterId||!expectedSourceUrl)
+  return json({ok:false,error:"Incomplete render rights revalidation request."},400);
+ const rightsRow=await env.DB.prepare(`
+  SELECT j.status AS job_status,j.render_attempts,
+   s.platform AS source_platform,s.source_url,s.creator_name AS source_creator_name,
+   s.relevance_status,s.twitch_game_id,s.twitch_broadcaster_id,
+   s.small_creator_verified,s.twitch_creator_followers,
+   p.permission_status,p.youtube_allowed,p.audio_rights_confirmed,
+   p.audio_rights_evidence,p.creator_permission_evidence,
+   p.max_source_seconds,p.permission_expires_at,p.game_rights_basis,
+   p.game_rights_evidence_reference,p.noncommercial_use
+  FROM jobs j
+  JOIN sources s ON s.id=j.source_id
+  LEFT JOIN creator_usage_permissions p ON p.broadcaster_id=s.twitch_broadcaster_id
+  WHERE j.id=?
+  LIMIT 1
+ `).bind(jobId).first();
+ if(!rightsRow)return json({ok:false,error:"Render job or source record no longer exists."},403);
+ if(canonicalTwitchClipUrl(rightsRow.source_url)!==expectedSourceUrl)
+  return json({ok:false,error:"The Twitch source changed after rendering started; public upload is blocked."},403);
+ if(String(rightsRow.twitch_broadcaster_id||"")!==broadcasterId)
+  return json({ok:false,error:"The creator identity changed after rendering started; public upload is blocked."},403);
+ if(String(rightsRow.twitch_broadcaster_id||"")==="936171791"
+    ||String(rightsRow.source_creator_name||"").trim().toLowerCase()==="yugi2x")
+  return json({ok:false,error:"This creator is excluded from automatic public publishing."},403);
+ const decision=checkCurrentRenderRights(rightsRow,attempt,requestedMax,broadcasterId);
+ if(!decision.ok)return json({ok:false,error:decision.reason},403);
+ return json({ok:true,rights_revalidated:true,broadcaster_id:decision.broadcaster_id,
+  max_source_seconds:decision.max_source_seconds,game_rights_basis:decision.game_rights_basis});
+}
  if(!await authorized(request,env)&&!(renderWebhookAuthorized&&((path==="/api/prepare"&&method==="POST")||(path==="/api/system/status"&&method==="GET"))))return json({error:"Giriş gerekli."},401);
 if(path==="/api/twitch/connect"&&method==="GET"){if(!env.TWITCH_CLIENT_ID||!env.TWITCH_CLIENT_SECRET)return json({error:"Twitch Client ID/Secret Worker secret olarak bulunamadı."},500);return json({url:await createTwitchOAuthUrl(request,env)});}
 if(path==="/api/twitch/status"&&method==="GET"){let row;try{row=await getTwitchOAuth(env.DB,env);}catch(error){return json({connected:false,download_scope_available:false,error:String(error&&error.message||error).slice(0,300),version:VERSION});}if(!row)return json({connected:false,download_scope_available:false,required_scopes:["editor:manage:clips","channel:manage:clips"],version:VERSION});let validation=null;try{validation=await twitchValidate(row.access_token);}catch(error){try{row=await refreshTwitchOAuth(env.DB,env,row);validation=await twitchValidate(row.access_token);}catch(refreshError){return json({connected:false,download_scope_available:false,error:String(refreshError&&refreshError.message||refreshError).slice(0,300),version:VERSION});}}const scopes=new Set([...(validation.scopes||[]),...(row.scopes||[])]),downloadScopeAvailable=["editor:manage:clips","channel:manage:clips"].some(scope=>scopes.has(scope));return json({connected:true,download_scope_available:downloadScopeAvailable,user_id:row.user_id,login:row.login,display_name:row.display_name,scopes:Array.from(scopes),required_scopes:["editor:manage:clips","channel:manage:clips"],expires_at:row.expires_at,updated_at:row.updated_at,version:VERSION});}
