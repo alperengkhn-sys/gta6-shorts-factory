@@ -55,6 +55,7 @@ Connecting a destination does not turn on automatic publication. The customer se
 - Discovery can run manually or on configured 15, 30, 60, 360 or 1,440-minute intervals.
 - Source items are deduplicated by provider and stable external ID.
 - Job, render, publication and error states are visible in the dashboard.
+- Each content item and destination pair has a durable publication record. Blind automatic retries are disabled for publish jobs; an uncertain API outcome is flagged and requires the operator to check the social account before using the explicit retry action.
 - Performance feedback can be recorded and aggregated by platform for eligible plans.
 
 Scheduled pipelines automate discovery. In this release, rights evidence is still required for each item before rendering, and publication requires an explicit per-item action. The pipeline does not silently render or publicly publish every discovered item.
