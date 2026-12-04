@@ -31,7 +31,11 @@ export function checkCurrentRenderRights(
     return { ok: false, reason: "Source is no longer verified as a GTA VI Twitch clip." };
   }
   if (Number(row.small_creator_verified) !== 1
+      || row.twitch_creator_followers === null
+      || row.twitch_creator_followers === undefined
+      || String(row.twitch_creator_followers).trim() === ""
       || !Number.isFinite(Number(row.twitch_creator_followers))
+      || Number(row.twitch_creator_followers) < 0
       || Number(row.twitch_creator_followers) > MAX_SMALL_CREATOR_FOLLOWERS) {
     return { ok: false, reason: "Source no longer passes the small-creator eligibility policy." };
   }
@@ -44,8 +48,10 @@ export function checkCurrentRenderRights(
       || !hasText(row.audio_rights_evidence)
       || !Number.isFinite(approvedMax)
       || approvedMax < 45
+      || approvedMax > 175
       || !Number.isFinite(requestedMax)
       || requestedMax < 25
+      || requestedMax > 175
       || requestedMax > approvedMax
       || String(expectedBroadcasterId || "") !== String(row.twitch_broadcaster_id || "")) {
     return { ok: false, reason: "Creator reuse, audio/music permission, broadcaster identity, or approved source-duration limit no longer matches." };
