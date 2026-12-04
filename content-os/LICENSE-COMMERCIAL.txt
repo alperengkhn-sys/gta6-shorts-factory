@@ -1,0 +1,15 @@
+VI RUSH CONTENT OS — CUSTOMER LICENSE NOTICE
+
+This package is proprietary commercial software. It is not open source.
+
+A paid license grants the purchasing customer a non-exclusive, non-transferable, perpetual right to run the purchased plan for the customer's own internal business operations on the number of active installations specified in the order. The default entitlement is one active server installation.
+
+The customer may not resell, sublicense, rent, share, publish, redistribute, reverse engineer for redistribution, remove notices, or provide the software as a competing hosted service. A separate written agency/white-label agreement is required before reselling managed services to third parties.
+
+Online activation and periodic verification are required. The seller may revoke a license for fraud, key sharing, resale, chargeback, or material breach. License activation is bound to a persistent installation identifier; restoring or moving the system requires authorized deactivation/reactivation.
+
+The customer supplies and pays for its own server, storage, AI provider, and platform/API access. The product license does not grant any right to third-party footage, music, games, trademarks, creator performances, or social platform services.
+
+The customer remains responsible for source ownership/permission, platform terms, privacy, publicity and copyright compliance. The product does not guarantee views, monetization, platform acceptance, uninterrupted API access, or any fixed number of posts.
+
+The package includes third-party open-source dependencies subject to their respective licenses. Those notices and licenses remain applicable.
