@@ -21,7 +21,7 @@ test("visual review clamps segment duration and source bounds",()=>{
   assert.equal(result.score,100);
 });
 
-test("visual review rejects missing numeric fields and invalid frame counts",()=>{
+test("visual review rejects missing numeric fields and invalid frame counts",async()=>{
   assert.throws(()=>normalizeVideoReview({startSeconds:0,durationSeconds:30},60),/omitted/);
   await assert.rejects(()=>reviewVideoFrames([],{
     apiKey:"test",baseUrl:"https://example.com/v1",model:"vision",durationSeconds:60,
