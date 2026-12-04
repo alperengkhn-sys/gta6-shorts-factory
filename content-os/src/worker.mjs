@@ -1,6 +1,6 @@
 import { Worker, Queue } from "bullmq";
 import Redis from "ioredis";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdir, readdir, stat, writeFile, readFile } from "node:fs/promises";
@@ -11,6 +11,7 @@ import { pool, initDb, getSetting } from "./db.mjs";
 import { decryptSecret, assertPublicHttpsUrl } from "./security.mjs";
 import { LicenseClient } from "./licensing/client.mjs";
 import { normalizePlan } from "./plans.mjs";
+import { buildInstallationFingerprint } from "./licensing/identity.mjs";
 import { discoverWithConnector } from "./connectors/runner.mjs";
 import { scoreContent, buildPlatformVariant } from "./pipeline/engine.mjs";
 import { reviewMetadata } from "./ai/reviewer.mjs";
@@ -37,9 +38,7 @@ async function assertActiveInstallationLicense() {
   if (!/^[0-9a-f-]{36}$/i.test(persistentId) || !/^[0-9a-f-]{16,128}$/i.test(hostMachineId)) {
     throw new Error("Installation identity is unavailable; background processing is disabled.");
   }
-  const installationId = createHash("sha256")
-    .update("VI-RUSH-CONTENT-OS-HOST-V1:" + persistentId + ":" + hostMachineId)
-    .digest("hex");
+  const installationId = buildInstallationFingerprint(persistentId,hostMachineId);
   const result = await licenseClient.verify(licenseKey,installationId);
   if (!result.ok || !normalizePlan(result.plan)) {
     throw new Error("Background processing is blocked because the installation license is inactive (" + String(result.reason || "invalid_license") + ").");
