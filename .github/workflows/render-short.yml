@@ -79,7 +79,7 @@ permissions:
   contents: write
   actions: read
 concurrency:
-  group: gta6-shorts-youtube-publish-${{ inputs.job_id || github.run_id }}
+  group: gta6-shorts-source-publish-${{ inputs.source_url || inputs.job_id || github.run_id }}
   cancel-in-progress: false
 jobs:
   render:
@@ -436,7 +436,7 @@ jobs:
           META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION }}
         run: python renderer/platform_publishers.py
       - name: Record successful YouTube upload to prevent duplicates
-        if: startsWith(steps.youtube.outputs.upload_status, 'uploaded_') && steps.render.outputs.rejected != 'true'
+        if: always() && startsWith(steps.youtube.outputs.upload_status, 'uploaded_') && steps.render.outputs.rejected != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_URL: ${{ inputs.source_url || steps.task.outputs.source_url }}
