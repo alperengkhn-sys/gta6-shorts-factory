@@ -95,6 +95,55 @@ def verify_target_channel(access_token, granted_scopes):
     return target
 
 
+def verify_current_render_permissions():
+    """Recheck live creator/game/audio rights immediately before videos.insert."""
+    required = {
+        "RENDER_WEBHOOK_SECRET": os.environ.get("RENDER_WEBHOOK_SECRET", "").strip(),
+        "JOB_ID": os.environ.get("RENDER_JOB_ID", "").strip(),
+        "RENDER_ATTEMPT": os.environ.get("RENDER_ATTEMPT", "").strip(),
+        "SOURCE_URL": os.environ.get("RENDER_SOURCE_URL", "").strip(),
+        "BROADCASTER_ID": os.environ.get("RENDER_BROADCASTER_ID", "").strip(),
+        "MAX_SOURCE_SECONDS": os.environ.get("RENDER_MAX_SOURCE_SECONDS", "").strip(),
+    }
+    missing = [name for name, value in required.items() if not value]
+    if missing:
+        raise RuntimeError("RIGHTS_REVALIDATION_FAILED: missing render identity fields: " + ", ".join(missing))
+    try:
+        attempt = int(required["RENDER_ATTEMPT"])
+        max_seconds = float(required["MAX_SOURCE_SECONDS"])
+    except ValueError as exc:
+        raise RuntimeError("RIGHTS_REVALIDATION_FAILED: invalid attempt or source-duration value.") from exc
+    payload = json.dumps({
+        "job_id": required["JOB_ID"],
+        "render_attempt": attempt,
+        "max_source_seconds": max_seconds,
+        "source_url": required["SOURCE_URL"],
+        "broadcaster_id": required["BROADCASTER_ID"],
+    }).encode("utf-8")
+    _, _, raw = request(
+        "https://gta6-shorts-engine.alperen-gkhn.workers.dev/api/render/permission-check",
+        payload,
+        {
+            "Content-Type": "application/json",
+            "X-Render-Secret": required["RENDER_WEBHOOK_SECRET"],
+        },
+        "POST",
+    )
+    result = json.loads(raw)
+    if result.get("ok") is not True or result.get("rights_revalidated") is not True:
+        raise RuntimeError(
+            "RIGHTS_REVALIDATION_FAILED: " + str(result.get("error") or "Worker did not confirm current rights.")
+        )
+    print(
+        "YOUTUBE_LIVE_RIGHTS_VERIFIED: broadcaster="
+        + str(result.get("broadcaster_id") or "")
+        + " max_source_seconds="
+        + str(result.get("max_source_seconds") or ""),
+        flush=True,
+    )
+    return result
+
+
 def upload_custom_thumbnail(video_id, cover, access_token, granted_scopes):
     """Set the 9:16 Shorts cover after YouTube has finished processing the upload."""
     scopes = set(granted_scopes or ())
@@ -248,6 +297,9 @@ def main():
     if "https://www.googleapis.com/auth/youtube.upload" not in granted_scopes:
         raise RuntimeError("OAuth grant is missing the youtube.upload scope.")
     verify_target_channel(access_token, granted_scopes)
+    # The workflow step provides an early guard; this second check is intentionally
+    # inside the uploader, immediately before any public YouTube insert request.
+    verify_current_render_permissions()
 
     title = os.environ.get("SHORT_TITLE", "GTA 6 Short").strip()[:100]
     description = os.environ.get(
