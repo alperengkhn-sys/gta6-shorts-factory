@@ -16,7 +16,8 @@ COPY src ./src
 COPY public ./public
 
 RUN mkdir -p /app/data /app/media /app/tmp \
- && (fc-cache -f >/dev/null 2>&1 || true) \\\n && chown -R node:node /app
+ && (fc-cache -f >/dev/null 2>&1 || true) \
+ && chown -R node:node /app
 
 USER node
 EXPOSE 8787
