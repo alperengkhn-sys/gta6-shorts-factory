@@ -19,12 +19,12 @@ async function oauth2Token(config, secret, fetchImpl) {
   return String(data.access_token);
 }
 
-export async function fetchHttpJson(config, secret, fetchImpl = fetch) {
+export async function fetchHttpJson(config, credentials, fetchImpl = fetch) {\n  const secret = typeof credentials === "string" ? credentials : String(credentials?.api_secret || credentials?.access_token || credentials?.token || "");
   const url = await assertPublicHttpsUrl(config.url);
   const headers = { Accept: "application/json", "User-Agent": "VI-RUSH-Content-OS/1.0" };
   if (config.auth_type === "bearer") headers.Authorization = "Bearer " + String(secret || "");
   if (config.auth_type === "oauth2_client_credentials") {
-    const token = await oauth2Token(config, secret || {}, fetchImpl);
+    const token = await oauth2Token(config, credentials || {}, fetchImpl);
     headers.Authorization = "Bearer " + token;
   }
   if (config.auth_type === "api_key") headers[String(config.api_key_header || "X-API-Key")] = String(secret || "");
