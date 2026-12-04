@@ -136,7 +136,7 @@ The connector supports:
 - HTTPS GET endpoint.
 - Bearer token, API-key header or customer-supplied OAuth2 client-credentials flow (client ID/secret, token URL, scope and audience).
 - A JSON array path such as items or data.results.
-- Configurable paths for ID, title, description, source URL, direct media URL, creator and publication date. Direct media URLs on the same origin as the API can use the configured Bearer/API-key/OAuth2 credentials; media on a separate CDN must be public or pre-signed. Authorization is never forwarded to a different origin.
+- Configurable paths for ID, title, description, source URL, direct media URL, creator, publication date and duration. If only a media URL is supplied it is also used as the source reference. Direct media URLs on the same origin as the API can use the configured Bearer/API-key/OAuth2 credentials; media on a separate CDN must be public or pre-signed. Authorization is never forwarded to a different origin.
 - Maximum 500 records and 5 MB response size per sync.
 - Duplicate protection by provider + external ID.
 
