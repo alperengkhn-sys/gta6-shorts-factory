@@ -39,7 +39,8 @@ async function updateJob(id, patch) {
   const values = [];
   let index = 1;
   for (const [key, value] of Object.entries(patch)) {
-    sets.push(key + "=$" + index + (key === "output" ? "::jsonb" : ""));\n    index += 1;
+    sets.push(key + "=$" + index + (key === "output" ? "::jsonb" : ""));
+    index += 1;
     values.push(value);
   }
   values.push(id);
