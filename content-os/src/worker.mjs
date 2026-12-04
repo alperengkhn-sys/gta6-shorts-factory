@@ -64,7 +64,7 @@ async function discoverConnector(job) {
     const result = await pool.query(`
       INSERT INTO content_items(id,workspace_id,connector_id,external_id,provider,title,description,source_url,media_url,creator_name,published_at,duration_seconds,rights_status,metadata)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending',$13::jsonb)
-      ON CONFLICT(provider,external_id) DO NOTHING
+      ON CONFLICT(workspace_id,provider,external_id) DO NOTHING
       RETURNING id
     `, [
       itemId, connector.workspace_id, connector.id, externalId, provider,
