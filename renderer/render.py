@@ -716,11 +716,15 @@ def make_cover(video, title, duration, destination):
     padding_x, padding_y = 28, 24
     x = (image.width - text_width) // 2
     y = int(image.height * 0.54 - text_height / 2)
-    draw.rounded_rectangle(
+    overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    overlay_draw = ImageDraw.Draw(overlay)
+    overlay_draw.rounded_rectangle(
         (x - padding_x, y - padding_y,
          x + text_width + padding_x, y + text_height + padding_y),
         radius=22, fill=(0, 0, 0, 190)
     )
+    image = Image.alpha_composite(image.convert("RGBA"), overlay).convert("RGB")
+    draw = ImageDraw.Draw(image)
     draw.multiline_text(
         (x, y), text, font=font, fill=(255, 255, 255),
         spacing=spacing, align="center", stroke_width=stroke,
