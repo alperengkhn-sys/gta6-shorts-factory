@@ -156,7 +156,7 @@ async function createJob({ workspaceId, pipelineId = null, itemId = null, type, 
     "INSERT INTO jobs(id,workspace_id,pipeline_id,content_item_id,type,status,stage,output) VALUES($1,$2,$3,$4,$5,'queued',$6,$7::jsonb)",
     [id, workspaceId, pipelineId, itemId, type, stage, JSON.stringify(output)]
   );
-  await queue.add(type, { jobId: id, workspaceId, pipelineId, itemId, ...output }, {
+  await queue.add(type, { jobId: id, workspaceId, pipelineId, itemId, output, ...output }, {
     jobId: id, attempts: 3, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: 500, removeOnFail: 1000
   });
   return id;
@@ -412,11 +412,11 @@ async function route(req, res) {
   const renderMatch = path.match(/^\/api\/v1\/items\/([0-9a-f-]+)\/render$/i);
   if (method === "POST" && renderMatch) {
     requireFeature(license, "video_render");
-    const result = await pool.query("SELECT * FROM content_items WHERE id=$1 AND workspace_id=$2", [renderMatch[1],workspaceId]);
+    const renderOptions = await readBody(req);\n    const result = await pool.query("SELECT * FROM content_items WHERE id=$1 AND workspace_id=$2", [renderMatch[1],workspaceId]);
     const item = result.rows[0];
     if (!item) return sendJson(res, 404, { error:"Item not found." });
     if (item.rights_status !== "cleared" || !item.rights_evidence) return sendJson(res, 403, { error:"Rendering requires confirmed ownership/permission and a rights evidence reference." });
-    const jobId = await createJob({ workspaceId, itemId:item.id, type:"render_item", stage:"rendering", license });
+    const jobId = await createJob({ workspaceId, itemId:item.id, type:"render_item", stage:"rendering", output:{ startSeconds:renderOptions.startSeconds, durationSeconds:renderOptions.durationSeconds }, license });
     return sendJson(res, 202, { ok:true, jobId });
   }
   const publishMatch = path.match(/^\/api\/v1\/items\/([0-9a-f-]+)\/publish$/i);
