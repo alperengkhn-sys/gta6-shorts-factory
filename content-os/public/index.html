@@ -183,8 +183,13 @@ async function loadWorkspaces(){
   const selected=data.workspaces.some(item=>item.id===saved)?saved:data.selectedWorkspaceId;
   select.value=selected||"";
   if(selected)localStorage.setItem("vrcos_workspace",selected);
-  select.classList.remove("hidden");
-  $("newWorkspace").classList.remove("hidden");
+  if(window.__licensePlan==="agency"){
+   select.classList.remove("hidden");
+   $("newWorkspace").classList.remove("hidden");
+  }else{
+   select.classList.add("hidden");
+   $("newWorkspace").classList.add("hidden");
+  }
  }catch(error){$("workspaceSelect").classList.add("hidden");$("newWorkspace").classList.add("hidden");}
 }
 async function createWorkspace(){
