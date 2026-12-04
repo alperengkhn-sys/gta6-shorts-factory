@@ -58,6 +58,16 @@ Publishing is not enabled automatically when a destination is connected. You sel
 - Seller-side license creation and revocation remain in the existing VI RUSH Worker.
 - This is online licensing, not unbreakable DRM. A buyer with full control over the deployed source code may modify local checks; contract terms and vendor-controlled updates/services provide the additional protection.
 
+## Seller license issuance
+
+The seller issues one key per paid customer from the existing VI RUSH GTA6 Factory dashboard, in the **VI RUSH COMMERCIAL LICENSE SERVER** panel. Choose the plan ID matching the order:
+
+- Standard = Professional ($799)
+- Studio = Studio ($1,299)
+- Agency = Agency ($2,499)
+
+Enter the customer/company label and set **allowed installations = 1**. Copy the one-time displayed key and deliver it through a secure channel. The seller license server must have `LICENSE_SERVER_ENABLED=true` and use the same product code `VI-RUSH-FACTORY`. The product does not currently include an online checkout or automatic payment-to-license webhook; the seller verifies payment and issues the key manually. Revoke a key from the same panel if a sale is refunded or the license is abused.
+
 ## Architecture
 
 - Node.js 22 API
