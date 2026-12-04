@@ -116,6 +116,12 @@ pre{white-space:pre-wrap;word-break:break-word;color:#b8c5d9}.empty{padding:25px
         <section class="view" id="view-library">
           <h1>Content library</h1><p class="muted">Import your own content or content you are authorized to use. Rights evidence is mandatory before rendering or publication.</p>
           <div class="panel">
+            <h2>Import an original video file</h2>
+            <div class="fieldrow"><div><label>Video file (up to 500 MB)</label><input id="videoFile" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska"></div><div><label>Video title</label><input id="uploadTitle" placeholder="A short, descriptive title"></div></div>
+            <label>Creator / owner</label><input id="uploadCreator" placeholder="Your channel or creator name">
+            <div class="actions"><button id="uploadVideo" class="primary">Upload original video</button></div>
+            <div class="muted small">Files are stored on this customer's server volume. Uploading does not automatically clear copyright or platform rights.</div><div id="uploadMessage" class="notice hidden"></div>
+            <hr style="border-color:#263246;margin:20px 0">
             <h2>Import a source item</h2><label>HTTPS source page URL</label><input id="itemUrl" placeholder="https://…">
             <div class="fieldrow"><div><label>Title</label><input id="itemTitle" placeholder="Source title"></div><div><label>Creator / owner</label><input id="itemCreator" placeholder="Creator name"></div></div>
             <label>Description</label><textarea id="itemDescription"></textarea><div class="actions"><button id="importItem" class="primary">Import to library</button></div><div id="itemMessage" class="notice hidden"></div>
