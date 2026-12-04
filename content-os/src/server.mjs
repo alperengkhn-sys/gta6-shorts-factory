@@ -403,18 +403,46 @@ async function route(req, res) {
       const brandCheck = await pool.query("SELECT id FROM brands WHERE id=$1 AND workspace_id=$2", [body.brandId,workspaceId]);
       if (!brandCheck.rowCount) return sendJson(res,400,{error:"Brand does not belong to this workspace."});
     }
-    const connCheck = await pool.query("SELECT id FROM connectors WHERE workspace_id=$1 AND id=ANY($2::uuid[])", [workspaceId,connectors]);
+    const connCheck = await pool.query("SELECT id,config FROM connectors WHERE workspace_id=$1 AND id=ANY($2::uuid[])", [workspaceId,connectors]);
     if (connCheck.rowCount !== new Set(connectors).size) return sendJson(res, 400, { error:"One or more source connectors do not exist in this workspace." });
     if (destinations.length && checked.ok === false) return sendJson(res, 400, checked);
+    let destinationRows = [];
     if (destinations.length) {
-      const destCheck = await pool.query("SELECT id FROM destinations WHERE workspace_id=$1 AND id=ANY($2::uuid[])", [workspaceId,destinations]);
+      const destCheck = await pool.query("SELECT id,platform FROM destinations WHERE workspace_id=$1 AND id=ANY($2::uuid[])", [workspaceId,destinations]);
       if (destCheck.rowCount !== new Set(destinations).size) return sendJson(res, 400, { error:"One or more destinations do not exist in this workspace." });
+      destinationRows = destCheck.rows;
+    }
+    const settings = { ...(body.settings || {}) };
+    settings.auto_render = settings.auto_render === true;
+    settings.auto_publish = settings.auto_publish === true;
+    settings.auto_publish_confirmed = settings.auto_publish_confirmed === true;
+    settings.tiktok_original_content_confirmed = settings.tiktok_original_content_confirmed === true;
+    settings.minimum_score = Math.max(0,Math.min(100,Number(settings.minimum_score ?? 55) || 0));
+    settings.max_duration_seconds = Math.max(20,Math.min(90,Number(settings.max_duration_seconds ?? 60) || 60));
+    settings.schedule_interval_minutes = scheduleCheck.intervalMinutes;
+    if (settings.auto_render) {
+      const unattested = connCheck.rows.filter(row => {
+        const attestation = row.config?.rights_attestation || {};
+        return attestation.confirmed !== true || String(attestation.evidence || "").trim().length < 4;
+      });
+      if (unattested.length) return sendJson(res,403,{
+        error:"Automatic rendering requires an explicit ownership/license attestation and evidence reference on every source connector.",
+        connectorsMissingRightsEvidence:unattested.map(row=>row.id)
+      });
+    }
+    if (settings.auto_publish) {
+      if (!settings.auto_render) return sendJson(res,400,{error:"Automatic publishing requires automatic rendering to be enabled in the same pipeline."});
+      if (!settings.auto_publish_confirmed) return sendJson(res,400,{error:"Explicit confirmation is required to automatically publish all rights-cleared qualifying items from this pipeline."});
+      if (!destinations.length) return sendJson(res,400,{error:"Select at least one publishing destination for automatic publishing."});
+      if (destinationRows.some(row=>row.platform==="tiktok") && !settings.tiktok_original_content_confirmed) {
+        return sendJson(res,400,{error:"Automatic TikTok publishing requires a separate confirmation that the source material is original or licensed for your TikTok account."});
+      }
     }
     await checkLimit(license, "pipelines", workspaceId);
     const id = randomUUID();
     const result = await pool.query(
       "INSERT INTO pipelines(id,workspace_id,brand_id,name,connector_ids,destination_ids,settings,enabled) VALUES($1,$2,$3,$4,$5::uuid[],$6::uuid[],$7::jsonb,$8) RETURNING *",
-      [id,workspaceId,body.brandId || null,safeName(body.name,"New pipeline"),connectors,destinations,JSON.stringify({ ...(body.settings || {}), schedule_interval_minutes:scheduleCheck.intervalMinutes }),Boolean(body.enabled) && scheduleCheck.intervalMinutes > 0]
+      [id,workspaceId,body.brandId || null,safeName(body.name,"New pipeline"),connectors,destinations,JSON.stringify(settings),Boolean(body.enabled) && scheduleCheck.intervalMinutes > 0]
     );
     return sendJson(res, 201, { pipeline:result.rows[0] });
   }
