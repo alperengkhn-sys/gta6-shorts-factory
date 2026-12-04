@@ -803,7 +803,7 @@ async function discover(db,env){
   if(String(clip.game_id||"")!==String(gameId)){filtered++;wrong_category++;return false;}
   const title=String(clip.title||"Untitled clip");
   const creatorName=String(profile.display_name||clip.broadcaster_name||profile.login||"Unknown");
-  const clipUrl=String(clip.url||"");
+  const clipUrl="https://clips.twitch.tv/"+String(clip.id||"").trim();
   if(!clipUrl||!clip.id){filtered++;return false;}
   const exists=await db.prepare("SELECT id FROM sources WHERE twitch_clip_id=? OR source_url=? LIMIT 1").bind(clip.id,clipUrl).first();
   if(exists){
@@ -1480,7 +1480,7 @@ if(path==="/api/source/quick"&&method==="POST"){
  const categoryConfirmed=(!!gameId&&String(clip.game_id||"")===String(gameId))||clipGameName==="grand theft auto vi"||clipGameName==="gta vi";
  if(!categoryConfirmed)return json({error:"Bu klibin Twitch kategorisi GTA VI olarak doğrulanamadı; MP4 üretimi başlatılmadı."},400);
  const creatorName=String(profile.display_name||clip.broadcaster_name||"Twitch");
- const canonicalUrl="https://www.twitch.tv/"+String(profile.login||"channel").toLowerCase()+"/clip/"+clip.id;
+ const canonicalUrl="https://clips.twitch.tv/"+String(clip.id);
  let source=await env.DB.prepare("SELECT id FROM sources WHERE twitch_clip_id=? OR source_url=? LIMIT 1").bind(clip.id,canonicalUrl).first(),sourceId;
  if(source){
   sourceId=source.id;
