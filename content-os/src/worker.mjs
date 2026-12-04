@@ -16,7 +16,7 @@ import { buildInstallationFingerprint } from "./licensing/identity.mjs";
 import { discoverWithConnector } from "./connectors/runner.mjs";
 import { scoreContent, buildPlatformVariant } from "./pipeline/engine.mjs";
 import { reviewMetadata } from "./ai/reviewer.mjs";
-import { reviewVideoFrames } from "./ai/video-reviewer.mjs";
+import { reviewVideoFrames, buildFrameTimestamps } from "./ai/video-reviewer.mjs";
 import { publishToPlatform } from "./publishing/index.mjs";
 import { fetchTikTokPostStatus } from "./publishing/tiktok.mjs";
 import { parseSilenceIntervals, chooseActiveSegment } from "./media/segment-selector.mjs";
@@ -219,27 +219,26 @@ async function analyzeItem(job) {
 }
 
 async function sampleVideoFrames(sourcePath,sourceDuration,workdir) {
-  const frameCount=Math.max(4,Math.min(12,Math.floor(Number(process.env.AI_VIDEO_FRAME_COUNT)||12)));
+  const requestedCount=Math.max(4,Math.min(12,Math.floor(Number(process.env.AI_VIDEO_FRAME_COUNT)||12)));
+  const timestamps=buildFrameTimestamps(sourceDuration,requestedCount);
   const frameDirectory=join(workdir,"vision-frames");
   await mkdir(frameDirectory,{recursive:true});
-  const pattern=join(frameDirectory,"frame-%02d.jpg");
-  const fps=(frameCount/sourceDuration).toFixed(10);
-  await execFileAsync("ffmpeg",[
-    "-y","-hide_banner","-loglevel","error","-i",sourcePath,
-    "-vf","fps="+fps+",scale=512:-2",
-    "-frames:v",String(frameCount),"-q:v","6",pattern
-  ],{timeout:180000,maxBuffer:4*1024*1024});
-  const names=(await readdir(frameDirectory)).filter(name=>/^frame-\d+\.jpg$/i.test(name)).sort();
-  if(names.length<3)throw new Error("AI visual review could not extract at least three sample frames.");
   const frames=[];
-  for(let index=0;index<names.length;index++){
-    const framePath=join(frameDirectory,names[index]);
-    const bytes=await readFile(framePath);
-    frames.push({
-      timestampSeconds:Number((index*sourceDuration/frameCount).toFixed(2)),
-      base64:bytes.toString("base64")
-    });
+  for(let offset=0;offset<timestamps.length;offset+=3){
+    const group=timestamps.slice(offset,offset+3);
+    const results=await Promise.all(group.map(async(timestamp,index)=>{
+      const framePath=join(frameDirectory,"frame-"+String(offset+index).padStart(2,"0")+".jpg");
+      await execFileAsync("ffmpeg",[
+        "-y","-hide_banner","-loglevel","error",
+        "-ss",String(timestamp),"-i",sourcePath,
+        "-frames:v","1","-vf","scale=512:-2","-q:v","6",framePath
+      ],{timeout:90000,maxBuffer:2*1024*1024});
+      const bytes=await readFile(framePath);
+      return {timestampSeconds:timestamp,base64:bytes.toString("base64")};
+    }));
+    frames.push(...results);
   }
+  if(frames.length<3)throw new Error("AI visual review could not extract at least three sample frames.");
   return frames;
 }
 
