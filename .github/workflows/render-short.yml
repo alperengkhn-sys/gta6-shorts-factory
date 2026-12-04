@@ -449,6 +449,12 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          RENDER_WEBHOOK_SECRET: ${{ secrets.RENDER_WEBHOOK_SECRET }}
+          RENDER_JOB_ID: ${{ inputs.job_id || steps.task.outputs.job_id }}
+          RENDER_ATTEMPT: ${{ inputs.render_attempt || steps.task.outputs.render_attempt }}
+          RENDER_SOURCE_URL: ${{ inputs.source_url || steps.task.outputs.source_url }}
+          RENDER_BROADCASTER_ID: ${{ inputs.broadcaster_id || steps.task.outputs.broadcaster_id }}
+          RENDER_MAX_SOURCE_SECONDS: ${{ inputs.max_source_seconds || steps.task.outputs.max_source_seconds || '175' }}
         run: python renderer/youtube_upload.py
       - name: Publish optional Instagram Reel
         id: social
