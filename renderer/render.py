@@ -218,11 +218,11 @@ def write_caption_srt(segments, destination, duration):
             cue_end = start + span * (index + 1) / len(chunks)
             if cue_end - cue_start < 0.25:
                 continue
-            cues.append(f"{number}\\n{stamp(cue_start)} --> {stamp(cue_end)}\\n{chunk}\\n")
+            cues.append(f"{number}\n{stamp(cue_start)} --> {stamp(cue_end)}\n{chunk}\n")
             number += 1
     path = Path(destination)
     if cues:
-        path.write_text("\\n".join(cues) + "\\n", encoding="utf-8")
+        path.write_text("\n".join(cues) + "\n", encoding="utf-8")
         return len(cues)
     path.unlink(missing_ok=True)
     return 0
