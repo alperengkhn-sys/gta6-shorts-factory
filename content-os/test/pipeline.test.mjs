@@ -19,3 +19,11 @@ test("stable source identity and scoring reject duplicates", () => {
   assert.equal(stableContentKey({ provider: "rss", externalId: "abc" }), "rss:abc");
   assert.equal(scoreContent({ title: "A good source title", durationSeconds: 45, hasSpeech: true, hasClearEvent: true, isDuplicate: true }), 0);
 });
+
+test("pipeline schedule accepts supported minute intervals only", () => {
+  for (const minutes of [0,15,30,60,360,1440]) {
+    assert.deepEqual(validateScheduleInterval(minutes),{ok:true,intervalMinutes:minutes});
+  }
+  assert.equal(validateScheduleInterval(5).ok,false);
+  assert.equal(validateScheduleInterval(90).ok,false);
+});
