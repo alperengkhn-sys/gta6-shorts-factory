@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeVideoReview, reviewVideoFrames } from "../src/ai/video-reviewer.mjs";
+import { normalizeVideoReview, reviewVideoFrames, buildFrameTimestamps } from "../src/ai/video-reviewer.mjs";
 
 test("visual review normalizes a valid suggested segment inside source bounds",()=>{
   assert.deepEqual(normalizeVideoReview({
@@ -50,4 +50,18 @@ test("vision review sends sampled frame images and validates the response",async
   assert.equal(message.filter(item=>item.type==="image_url").length,3);
   assert.equal(result.analysisMode,"sampled_frame_vision");
   assert.equal(result.score,84);
+});
+
+test("frame timestamps are spread across long videos without over-sampling",()=>{
+  const timestamps=buildFrameTimestamps(3600,12);
+  assert.equal(timestamps.length,12);
+  assert.equal(timestamps[0],0);
+  assert.equal(timestamps.at(-1),3599.75);
+  assert.ok(timestamps.every((value,index)=>index===0||value>timestamps[index-1]));
+});
+
+test("frame timestamp count is bounded",()=>{
+  assert.equal(buildFrameTimestamps(120,100).length,16);
+  assert.equal(buildFrameTimestamps(120,1).length,3);
+  assert.throws(()=>buildFrameTimestamps(0,12),/positive/);
 });
