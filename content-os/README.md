@@ -1,8 +1,8 @@
 # VI RUSH Content OS
 
-Self-hosted content automation for short-form video teams and agencies.
+**Self-hosted content automation for creators, publishers and agencies.**
 
-The commercial product is a separate application in this repository's content-os/ directory. It does not replace or modify the owner's live GTA 6 Shorts Factory Worker, Twitch connection, YouTube channel or D1 database.
+The commercial customer ZIP is a separate Docker Compose application. It does not replace or modify the seller's live GTA 6 Shorts Factory Worker, Twitch connection, YouTube channel or D1 database.
 
 ## Commercial plans
 
@@ -12,51 +12,61 @@ The commercial product is a separate application in this repository's content-os
 | Studio | $1,299 | 1 | 20 | 5 | 25 | 10 | 10,000 |
 | Agency | $2,499 | 1 | 999,999 | 999,999 | 999,999 | 999,999 | 999,999 |
 
-The license is perpetual for the purchased release. The suggested commercial offer includes 12 months of product updates and standard support. The customer pays for its own VPS, media storage, AI provider and external platform services. Additional annual support/update renewals may be offered separately.
+The license is perpetual for the purchased release. The proposed sales offer includes 12 months of product updates and standard support. Customers pay their own VPS, storage, AI-provider and external platform costs. Optional update/support renewals may be offered separately.
 
-## Implemented in this build
+## Included in this release
 
 ### Source discovery and ingestion
 
-- Twitch clips through the official Helix API, using a broadcaster ID and customer-owned app credentials.
+- Twitch clips through the official Helix API, using the customer's app credentials and broadcaster ID.
 - Public YouTube playlist items through YouTube Data API.
-- RSS / podcast feeds.
-- Customer-configured REST JSON APIs, including configurable response paths and Bearer/API-key authentication.
-- Direct video file import for MP4, MOV, WebM and MKV up to 500 MB.
+- RSS and podcast feeds.
+- Customer-configured HTTPS REST JSON APIs, with Bearer, API-key or OAuth2 client-credentials authentication, custom response-field mapping and duplicate prevention.
+- Direct MP4, MOV, WebM and MKV uploads up to 500 MB.
 
-Kick, Google Drive and Dropbox are registered as extension points but their OAuth adapters are not included in this build. Do not advertise them as working integrations until a later release adds and verifies their adapters. The same applies to Facebook and LinkedIn publishing.
+Kick, Google Drive and Dropbox are extension points only; their native OAuth adapters are not included in this release. Use a supported customer REST endpoint where the provider permits it. Facebook and LinkedIn publishing are also not included.
 
-### Editing and render
+### Editing, rendering and quality control
 
-- Background jobs use BullMQ and Redis, with PostgreSQL as the system of record. Enabled pipelines can schedule source discovery every 15, 30, 60, 360 or 1440 minutes; disabled or zero-interval pipelines run only when manually triggered.
-- FFmpeg produces 1080×1920 H.264/AAC MP4 at 30 fps.
-- Long media is scanned for silence and the default render selects a short, higher-activity window (typically up to 55–60 seconds).
-- An optional start/duration override is available.
-- Original source audio is retained by default.\n- Optional Whisper-compatible speech transcription can burn word-timed karaoke captions into the video; the customer supplies the transcription API key and pays the usage cost.
-- Customer brand watermarks can be applied at render time.
-- A real render still requires valid source ownership or reuse permission evidence.
+- Node.js API and background worker, PostgreSQL job/data store, Redis/BullMQ queue.
+- FFmpeg exports vertical 1080×1920 H.264/AAC MP4 at 30 fps.
+- Silence scanning and audio-activity segment selection for long source files.
+- Optional manual start/duration override.
+- Original source audio is kept by default; no background music is added.
+- Optional Whisper-compatible word-timed captions; the customer supplies the speech-to-text API key and pays its usage costs.
+- Brand watermark support.
+- FFprobe validation checks the final video's dimensions, video codec, frame rate, audio codec, sample rate and duration before the file is accepted.
 
-The current segment selector is an audio-activity heuristic, not a human-level semantic understanding of the video. Word-level captions depend on a compatible speech-to-text provider and add API cost; captions are disabled by default. Optional AI review evaluates supplied metadata (title/description/creator/duration); it does not claim to watch the video or verify events.
+The segment selector is an audio-activity heuristic; it is not a human-level understanding of the video's events. The optional AI reviewer evaluates title, description, creator and duration metadata. It does not claim to have watched the video or verified what happened in it.
 
 ### Publishing
 
-- YouTube Shorts publisher with OAuth refresh and resumable video upload.
-- Instagram Reels publisher using a professional account's authorized Instagram API credentials.
-- TikTok Content Posting API Direct Post using the TikTok account's creator-info options and a verified media URL prefix.
-- TikTok publishing requires explicit per-video confirmation. With an unaudited TikTok application, the product blocks public visibility and permits only the private/self-only option returned by the creator-info endpoint.
-- Facebook and LinkedIn are catalog extension points, not active publishers in this release.
+- YouTube Shorts through OAuth refresh and chunked resumable video upload.
+- Instagram Reels through Instagram Login or Facebook Login API credentials for an eligible professional account.
+- TikTok Content Posting API Direct Post, with creator-info lookup, verified media URL prefix, per-video consent and a separate creator-original/rights confirmation.
+- New destinations default to private/self-only settings where the platform supports them. TikTok applications that have not passed audit are restricted to the self-only option returned by the creator-info endpoint.
+- Facebook Reels and LinkedIn are not active publishers in this release.
 
-Publishing is not enabled automatically when a destination is connected. You select destinations and explicitly confirm each publish action. New connections default to private/self-only visibility where the platform supports it.
+Connecting a destination does not turn on automatic publication. The customer selects a destination, reviews the item and explicitly confirms the publication action. TikTok is not a general-purpose reposting facility: only original or properly licensed content that complies with TikTok's developer requirements may be submitted.
 
-### License and secrets
+### Automation, performance and analytics
 
-- The product activates against the seller's VI RUSH license authority.
-- One license is bound to a persistent installation UUID plus the host Linux machine ID, hashed and checked by the seller license authority. Copying the Docker data volume to another server produces a different activation fingerprint and is rejected when the license allows only one active installation.
-- The license key is encrypted with AES-256-GCM at rest in the customer database.
-- Provider credentials are encrypted with AES-256-GCM; the 32-byte encryption key is held in the customer's environment, not in the ZIP.
-- API keys are not included in the package or source repository.
-- Seller-side license creation and revocation remain in the existing VI RUSH Worker.
-- This is online licensing, not unbreakable DRM. A buyer with full control over the deployed source code may modify local checks; contract terms and vendor-controlled updates/services provide the additional protection.
+- Reusable pipelines connect selected source connectors to selected publishing destinations.
+- Discovery can run manually or on configured 15, 30, 60, 360 or 1,440-minute intervals.
+- Source items are deduplicated by provider and stable external ID.
+- Job, render, publication and error states are visible in the dashboard.
+- Performance feedback can be recorded and aggregated by platform for eligible plans.
+
+Scheduled pipelines automate discovery. In this release, rights evidence is still required for each item before rendering, and publication requires an explicit per-item action. The pipeline does not silently render or publicly publish every discovered item.
+
+### License and secret protection
+
+- Every customer receives an individually issued VI RUSH license key.
+- The license is bound to a persistent installation UUID plus the host Linux machine ID and allows one active installation by default.
+- The API and background worker both periodically verify the same installation fingerprint with the seller license server; revoked or unavailable licenses block new background processing.
+- The license key and provider credentials are encrypted at rest using AES-256-GCM. The 32-byte encryption key remains in the customer's environment and is not included in the ZIP.
+- The customer ZIP contains protected/minified runtime bundles rather than the development source tree, tests or build scripts.
+- This is online license enforcement and code hardening, not unbreakable DRM. A buyer with root access and enough technical skill may still attempt to modify a self-hosted application.
 
 ## Seller license issuance
 
@@ -66,86 +76,80 @@ The seller issues one key per paid customer from the existing VI RUSH GTA6 Facto
 - Studio = Studio ($1,299)
 - Agency = Agency ($2,499)
 
-Enter the customer/company label and set **allowed installations = 1**. Copy the one-time displayed key and deliver it through a secure channel. The seller license server must have `LICENSE_SERVER_ENABLED=true` and use the same product code `VI-RUSH-FACTORY`. The product does not currently include an online checkout or automatic payment-to-license webhook; the seller verifies payment and issues the key manually. Revoke a key from the same panel if a sale is refunded or the license is abused.
+Enter the customer/company label and set **allowed installations = 1**. Copy the one-time displayed key and deliver it through a secure channel. The seller license server must have `LICENSE_SERVER_ENABLED=true` and use the product code `VI-RUSH-FACTORY`.
 
-## Architecture
+This release does not include online checkout or an automatic payment-to-license webhook. The seller verifies payment and issues the key manually. Revoke a key from the same panel if a sale is refunded or the license is abused.
 
-- Node.js 22 API
-- Node.js 22 background worker
-- PostgreSQL 16
-- Redis 7 / BullMQ
-- FFmpeg + yt-dlp
-- S3-compatible object storage (Cloudflare R2, AWS S3 or MinIO)
-- Optional OpenAI-compatible chat completions endpoint for metadata review and optional Whisper-compatible speech-to-text endpoint for word-timed subtitles
-- Seller-hosted Cloudflare Worker for commercial license verification
+## Installation
 
-The customer application is deployed separately from the seller license authority. Each buyer runs a separate Docker Compose installation and uses their own provider API credentials.
+### Requirements
 
-## Quick installation
-
-### 1. Requirements
-
-- Linux VPS or dedicated server with Docker Engine and Docker Compose plugin.
+- Linux VPS or dedicated server with Docker Engine and the Docker Compose plugin.
 - A domain name and HTTPS reverse proxy (Caddy, Nginx or a managed proxy).
-- S3-compatible storage with a public HTTPS media URL for Instagram and TikTok URL-based publishing.
-- API credentials for the exact source and publishing services the customer wants to use.
+- S3-compatible storage (Cloudflare R2, AWS S3 or MinIO) with a public HTTPS media URL for Instagram and TikTok URL-based publishing.
+- API credentials for the exact sources and publishing services the customer chooses to use.
 
-### 2. Prepare configuration
+### 1. Configure
 
-~~~bash
+Extract the ZIP, open the `VI-RUSH-Content-OS` directory, and create the environment file:
+
+```bash
 cp .env.example .env
 openssl rand -hex 32
 openssl rand -base64 32
-~~~
+```
 
 Set unique values for:
 
-- POSTGRES_PASSWORD
-- REDIS_PASSWORD
-- ADMIN_PASSWORD
-- ENCRYPTION_KEY (base64 of exactly 32 random bytes)
-- LICENSE_KEY (the customer's individually issued key)
-- LICENSE_SERVER_URL (seller license authority)
-- S3_ENDPOINT, S3_BUCKET, S3 credentials and S3_PUBLIC_BASE_URL
+- `POSTGRES_PASSWORD`
+- `REDIS_PASSWORD`
+- `ADMIN_PASSWORD`
+- `ENCRYPTION_KEY` (base64 encoding of exactly 32 random bytes)
+- `LICENSE_SERVER_URL` (seller's license authority)
+- S3 endpoint, bucket, access key, secret key and public base URL
 
-The application will fail to start if required security/database values are missing. Never commit the real .env file or provider credentials.
+The issued license key can be entered in the dashboard activation panel after the first start. Never commit the real `.env` file or provider credentials.
 
-### 3. Start
+### 2. Start
 
-~~~bash
+```bash
 docker compose up -d --build
 docker compose logs -f api worker
-~~~
+```
 
-The API binds to 127.0.0.1:8787. Put it behind HTTPS. Do not expose PostgreSQL, Redis or the internal API port directly to the public internet.
+The API binds to `127.0.0.1:8787`. Put it behind HTTPS. Do not expose PostgreSQL, Redis or the internal API port directly to the public internet.
 
-### 4. Activate
+### 3. Activate
 
-Open the HTTPS URL, sign in using ADMIN_PASSWORD, and enter the individual license key. The installation UUID is stored in the persistent contentos_data volume and bound to the host /etc/machine-id. Preserve the volume and the same server identity when restarting. Copying the data volume to another server changes the fingerprint; contact the seller for authorized deactivation/reactivation when replacing the server.
+Open the HTTPS URL, sign in using `ADMIN_PASSWORD`, and enter the unique license key. The installation UUID is stored in the persistent `contentos_data` volume and bound to the host `/etc/machine-id`. Preserve the volume and the same server identity when restarting. Copying the data volume to another server changes the fingerprint; contact the seller for authorized deactivation/reactivation when replacing the server.
 
-### 5. Connect a source and destination
+### 4. Connect sources and destinations
 
-Use Source connectors to test and add Twitch, public YouTube playlist, RSS or custom REST API connections. Use Publishing accounts to add platform credentials. Use Brands to create a brand and upload its watermark. Use Automation pipelines to define source-to-destination discovery workflows.
+Use **Source connectors** to add Twitch, a public YouTube playlist, RSS or a custom REST API. Use **Publishing accounts** to add YouTube, Instagram or TikTok credentials. Use **Brands** to create brand identities and upload watermarks. Use **Automation pipelines** to connect selected sources to destinations and schedule discovery.
 
-For production, test with private/unlisted visibility first. Only enable public posting after platform permission, creator consent and all relevant source/audio/game rights are confirmed.
+Start with private/self-only publishing settings. Only render or publish content for which the customer has the required ownership or explicit reuse rights.
 
 ## Custom REST API source
 
-The connector supports:
+The adapter supports:
 
-- HTTPS GET endpoint.
-- Bearer token, API-key header or customer-supplied OAuth2 client-credentials flow (client ID/secret, token URL, scope and audience).
-- A JSON array path such as items or data.results.
-- Configurable paths for ID, title, description, source URL, direct media URL, creator, publication date and duration. If only a media URL is supplied it is also used as the source reference. Direct media URLs on the same origin as the API can use the configured Bearer/API-key/OAuth2 credentials; media on a separate CDN must be public or pre-signed. Authorization is never forwarded to a different origin.
-- Maximum 500 records and 5 MB response size per sync.
-- Duplicate protection by provider + external ID.
+- HTTPS GET endpoints.
+- Bearer token, API-key header or OAuth2 client-credentials flow (client ID/secret, token URL, optional scope and audience).
+- A configurable JSON array path such as `items` or `data.results`.
+- Configurable field paths for ID, title, description, source URL, media URL, creator, publication date and duration.
+- If only a media URL is supplied, it is also used as the source reference.
+- Direct media URLs on the same origin as the API may use the configured credentials. A different-origin CDN must be public or pre-signed; authorization is never forwarded to a different origin.
+- Up to 500 records and 5 MB response size per sync.
+- Duplicate protection by provider and external ID.
 
-Example configuration:
+Example:
 
-~~~json
+```json
 {
   "url": "https://api.example.com/videos",
-  "auth_type": "oauth2_client_credentials",\n  "token_url": "https://auth.example.com/oauth/token",\n  "scope": "videos.read",
+  "auth_type": "oauth2_client_credentials",
+  "token_url": "https://auth.example.com/oauth/token",
+  "scope": "videos.read",
   "items_path": "data.items",
   "id_path": "id",
   "title_path": "title",
@@ -154,49 +158,52 @@ Example configuration:
   "media_url_path": "download_url",
   "creator_path": "creator.name",
   "published_at_path": "published_at",
+  "duration_path": "duration_seconds",
   "max_items": 100
 }
-~~~
+```
 
-The custom adapter is intentionally read-only in this release. OAuth2 authorization-code / interactive end-user consent flows are not included; use client credentials for service-to-service APIs or add a future provider OAuth adapter. It does not execute arbitrary user code, arbitrary SQL or custom JavaScript. Private/metadata IP ranges, non-HTTPS endpoints and redirects are blocked to reduce SSRF risk.
+The custom adapter is read-only. OAuth2 authorization-code / interactive end-user consent flows and arbitrary user-written code are not included. Use a provider-issued client credential, access token or API key. Private/metadata IP ranges, non-HTTPS URLs and redirects are blocked to reduce SSRF risk.
 
-## Source rights and platform compliance
+## Rights and platform compliance
 
-Discovery does not grant reuse rights. Before rendering, the customer must confirm ownership or permission and record a rights-evidence reference for the exact source. The application blocks rendering and publishing while rights are pending. Customer consent to upload is separate from the platform's app-review and API permissions.
+Discovery does not grant reuse rights. Before rendering, the customer must confirm ownership or permission and record an evidence reference for that exact source. The application blocks rendering and publication while rights are pending. Customer permission is separate from a platform's application review and API permissions.
 
-- Game footage, creator performance, music, stock images and other third-party materials may require separate licences.
-- TikTok Direct Post requires the creator's explicit consent, allowed privacy options, a verified media domain/prefix and the permissions required by the TikTok developer app.
-- A TikTok application that has not passed audit is restricted by this product to self-only visibility.
-- Instagram publishing requires the relevant professional-account and content-publishing permissions.
-- YouTube uploads are subject to OAuth scopes, API quota and YouTube's policies.
+- Game footage, creator performances, music, stock images and other third-party materials may require separate licences.
+- TikTok Direct Post requires creator consent, creator-info and privacy-option handling, a verified media URL prefix and the required developer-app permissions. Unreviewed TikTok applications are restricted to self-only visibility. TikTok's developer guidelines also restrict reposting arbitrary third-party content.
+- Instagram publishing requires an eligible professional account and the relevant Instagram/Facebook API permissions.
+- YouTube uploads require OAuth scopes and are subject to API quota and YouTube policies.
 
-This software does not promise legal clearance, guaranteed views, monetization approval, platform acceptance or a guaranteed number of daily posts.
+The software does not promise copyright clearance, views, monetization approval, platform acceptance, uninterrupted API access or a fixed number of daily posts.
 
-## Tests and delivery package
+## Release contents
 
-~~~bash
-npm install --no-audit --no-fund
-npm test
-npm run check
-python3 scripts/build_zip.py
-~~~
+The customer ZIP includes:
 
-The ZIP builder excludes .env, local databases, customer media, node_modules, runtime files and secrets. It includes a manifest with file hashes. GitHub Actions runs tests, validates source syntax, builds the Docker image and creates a versioned ZIP artifact.
+- Protected runtime bundles for the API and worker.
+- Dockerfile and Docker Compose stack.
+- Public dashboard assets.
+- Environment template, customer license notice, install guide and a package manifest with SHA-256 hashes.
 
-## Important release limitations
+It excludes development source files, tests, build scripts, customer media, local databases, `.env`, API credentials and vendor license keys. The vendor maintains the development source and produces signed-off customer packages from CI.
 
-This initial product foundation is not yet the full final commercial feature set described in the roadmap. The following are intentionally not represented as shipped:
+The full internal development/test suite is not included in the customer ZIP. The vendor must run the release CI, Docker build and ZIP leak checks before publishing each customer package.
 
-- Kick, Google Drive and Dropbox OAuth connectors.
-- Facebook Reels and LinkedIn publishers.
-- Automatic OAuth consent screens for every provider (some integrations require credentials to be entered manually).
+## Release limitations
+
+Do not advertise functionality that is not included in the shipped release:
+
+- Kick, Google Drive and Dropbox native OAuth connectors.
+- Facebook Reels and LinkedIn publishing.
+- OAuth authorization-code consent screens for arbitrary third-party source APIs.
 - Multi-user/team roles and client portals.
-- Full frame-by-frame AI video understanding, automatic multi-clip batches and automatic social-platform performance API polling. Performance feedback can be imported through the API; word-timed karaoke subtitles are optional and require a customer transcription API key.
-- TikTok status checks are polled for up to approximately 10 minutes; there is no webhook-based completion listener in this build.
-- Tamper-proof DRM. Host-machine binding raises the bar against copying an installation volume, but a customer with root access and the supplied source code can still modify local checks.
+- Frame-by-frame semantic video understanding, batch multi-clip generation and fully automatic render/publication from scheduled discovery.
+- Automatic social performance API polling. Performance feedback is currently entered through the application API.
+- TikTok webhook-based completion notifications; the worker polls the post status for a limited period.
+- Tamper-proof DRM.
 
-Do not market an unimplemented integration as available. A version should only be sold with the feature matrix that actually passed release testing.
+The product must only be sold with the feature matrix that has passed release testing and the applicable platform permission reviews.
 
-## Commercial/legal documents
+## Commercial and legal documents
 
-See LICENSE-COMMERCIAL.txt for the customer license notice. It is not a complete signed agreement. Have a qualified lawyer adapt the terms, seller details, consumer/business obligations, governing law, refund process, data protection terms and third-party notices before accepting payments.
+`LICENSE-COMMERCIAL.txt` is the customer license notice, not a complete signed agreement. Have a qualified lawyer adapt the seller details, order terms, refund process, governing law, privacy/data protection terms and third-party notices before accepting payments.
