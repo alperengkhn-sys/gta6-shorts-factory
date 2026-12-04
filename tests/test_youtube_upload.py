@@ -41,6 +41,47 @@ class YouTubeUploadTests(unittest.TestCase):
         self.assertFalse(result["verified"])
         request.assert_not_called()
 
+    def test_current_rights_preflight_accepts_a_confirmed_permission(self):
+        payload = {
+            "ok": True,
+            "rights_revalidated": True,
+            "broadcaster_id": "12345",
+            "max_source_seconds": 80,
+        }
+        values = {
+            "RENDER_WEBHOOK_SECRET": "secret",
+            "RENDER_JOB_ID": "job-1",
+            "RENDER_ATTEMPT": "2",
+            "RENDER_SOURCE_URL": "https://clips.twitch.tv/ClipId",
+            "RENDER_BROADCASTER_ID": "12345",
+            "RENDER_MAX_SOURCE_SECONDS": "80",
+        }
+        with patch.dict(os.environ, values), patch.object(
+            youtube_upload, "request",
+            return_value=(200, {}, json.dumps(payload).encode("utf-8")),
+        ) as request_call, contextlib.redirect_stdout(io.StringIO()):
+            result = youtube_upload.verify_current_render_permissions()
+        self.assertTrue(result["rights_revalidated"])
+        request_call.assert_called_once()
+        self.assertIn("/api/render/permission-check", request_call.call_args.args[0])
+
+    def test_current_rights_preflight_fails_closed_after_creator_revocation(self):
+        payload = {"ok": False, "error": "Creator permission was revoked."}
+        values = {
+            "RENDER_WEBHOOK_SECRET": "secret",
+            "RENDER_JOB_ID": "job-1",
+            "RENDER_ATTEMPT": "2",
+            "RENDER_SOURCE_URL": "https://clips.twitch.tv/ClipId",
+            "RENDER_BROADCASTER_ID": "12345",
+            "RENDER_MAX_SOURCE_SECONDS": "80",
+        }
+        with patch.dict(os.environ, values), patch.object(
+            youtube_upload, "request",
+            return_value=(403, {}, json.dumps(payload).encode("utf-8")),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "HTTP 403"):
+                youtube_upload.verify_current_render_permissions()
+
     def test_target_channel_check_accepts_only_vi_rush_channel(self):
         payload = {
             "items": [{
