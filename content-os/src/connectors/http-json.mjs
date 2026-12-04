@@ -19,7 +19,8 @@ async function oauth2Token(config, secret, fetchImpl) {
   return String(data.access_token);
 }
 
-export async function fetchHttpJson(config, credentials, fetchImpl = fetch) {\n  const secret = typeof credentials === "string" ? credentials : String(credentials?.api_secret || credentials?.access_token || credentials?.token || "");
+export async function fetchHttpJson(config, credentials, fetchImpl = fetch) {
+  const secret = typeof credentials === "string" ? credentials : String(credentials?.api_secret || credentials?.access_token || credentials?.token || "");
   const url = await assertPublicHttpsUrl(config.url);
   const headers = { Accept: "application/json", "User-Agent": "VI-RUSH-Content-OS/1.0" };
   if (config.auth_type === "bearer") headers.Authorization = "Bearer " + String(secret || "");
