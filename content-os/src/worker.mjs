@@ -122,7 +122,9 @@ async function renderItem(job) {
     await stat(uploadPath);
     sourcePath = uploadPath;
   } else {
-    const sourceUrl = await assertPublicHttpsUrl(item.media_url || item.source_url);\n    const outputTemplate = join(workdir, "source.%(ext)s");\n    await execFileAsync("yt-dlp", ["--no-playlist", "--no-progress", "--restrict-filenames", "--socket-timeout", "20", "--no-cache-dir", "-f", "bv*+ba/b", "--merge-output-format", "mp4", "-o", outputTemplate, sourceUrl.toString()], { timeout: 12 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
+    const sourceUrl = await assertPublicHttpsUrl(item.media_url || item.source_url);
+    const outputTemplate = join(workdir, "source.%(ext)s");
+    await execFileAsync("yt-dlp", ["--no-playlist", "--no-progress", "--restrict-filenames", "--socket-timeout", "20", "--no-cache-dir", "-f", "bv*+ba/b", "--merge-output-format", "mp4", "-o", outputTemplate, sourceUrl.toString()], { timeout: 12 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
     const files = (await readdir(workdir)).filter(name => name.startsWith("source.") && !name.endsWith(".part") && !name.endsWith(".json") && /\\.(mp4|mkv|mov|webm|m4v)$/i.test(name));
     if (!files.length) throw new Error("Source downloader did not create a media file.");
     sourcePath = join(workdir, files[0]);
