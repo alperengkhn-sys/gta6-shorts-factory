@@ -318,7 +318,7 @@ def build_video_report_params(common: dict[str, str], video_ids: list[str]) -> d
     return {
         **common,
         "dimensions": "video",
-        "maxResults": "500",
+        "maxResults": "200",
     }
 
 
