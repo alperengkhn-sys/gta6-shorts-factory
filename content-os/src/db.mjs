@@ -128,6 +128,23 @@ export async function initDb() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE(content_item_id, destination_id)
     );
+    CREATE TABLE IF NOT EXISTS performance_feedback (
+      id UUID PRIMARY KEY,
+      workspace_id UUID REFERENCES workspaces(id) ON DELETE CASCADE,
+      content_item_id UUID REFERENCES content_items(id) ON DELETE CASCADE,
+      platform TEXT NOT NULL,
+      views BIGINT NOT NULL DEFAULT 0,
+      likes BIGINT NOT NULL DEFAULT 0,
+      comments BIGINT NOT NULL DEFAULT 0,
+      shares BIGINT NOT NULL DEFAULT 0,
+      average_watch_seconds NUMERIC,
+      retention_percent NUMERIC,
+      notes TEXT NOT NULL DEFAULT '',
+      collected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_performance_workspace ON performance_feedback(workspace_id, collected_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_performance_item ON performance_feedback(content_item_id, platform, collected_at DESC);
     CREATE INDEX IF NOT EXISTS idx_content_workspace_created ON content_items(workspace_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_jobs_workspace_created ON jobs(workspace_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, created_at);
