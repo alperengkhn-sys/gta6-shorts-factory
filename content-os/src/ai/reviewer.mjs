@@ -23,7 +23,8 @@ export async function reviewMetadata(item, options = {}) {
       durationSeconds: Number(item.duration_seconds || 0)
     }
   };
-  const response = await fetch(endpoint, {
+  const fetchImpl = options.fetchImpl || fetch;
+  const response = await fetchImpl(endpoint, {
     method: "POST",
     headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
