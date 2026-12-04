@@ -681,8 +681,13 @@ async function scheduleDuePipelines() {
         await createJob({workspaceId:pipeline.workspace_id,pipelineId:pipeline.id,type:"sync_connector",stage:"scheduled_discovery",output:{connectorId},license});
       }
     }catch(error){
-      await pool.query("UPDATE pipelines SET enabled=FALSE,updated_at=NOW() WHERE id=$1",[pipeline.id]);
-      console.error(JSON.stringify({level:"error",event:"pipeline_schedule_paused",pipelineId:pipeline.id,error:String(error.message||error)}));
+      console.error(JSON.stringify({
+        level:"error",
+        event:"pipeline_schedule_run_skipped",
+        pipelineId:pipeline.id,
+        reason:String(error.code||"schedule_enqueue_failed"),
+        error:String(error.message||error)
+      }));
     }
   }
 }
