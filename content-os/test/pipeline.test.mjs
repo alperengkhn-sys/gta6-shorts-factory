@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { transitionJob, validateRightsEvidence, stableContentKey, scoreContent } from "../src/pipeline/engine.mjs";
+import { transitionJob, validateRightsEvidence, stableContentKey, scoreContent, validateScheduleInterval } from "../src/pipeline/engine.mjs";
 
 test("rights evidence is mandatory before rendering or publishing", () => {
   assert.equal(validateRightsEvidence({ rightsStatus: "pending" }).ok, false);
