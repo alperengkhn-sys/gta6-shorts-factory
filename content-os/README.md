@@ -201,7 +201,7 @@ Do not advertise functionality that is not included in the shipped release:
 - Facebook Reels and LinkedIn publishing.
 - OAuth authorization-code consent screens for arbitrary third-party source APIs.
 - Multi-user/team roles and client portals.
-- Full motion-aware/frame-by-frame semantic video understanding and automatic multi-clip batch generation. The current AI reviewer checks metadata; segment selection uses audio-activity heuristics.
+- Continuous frame-by-frame semantic video understanding and automatic multi-clip batch generation. Optional vision review uses sparse sampled frames rather than watching the entire video continuously.
 - Automatic social performance API polling. Performance feedback is currently entered through the application API.
 - TikTok webhook-based completion notifications; the worker polls the post status for a limited period.
 - Tamper-proof DRM.
