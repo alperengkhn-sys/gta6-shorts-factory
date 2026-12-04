@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VI RUSH Content OS</title>
+<style>
+:root{color-scheme:dark;--bg:#0a0d13;--panel:#121925;--line:#263246;--muted:#9aa8bb;--text:#ecf2fb;--accent:#8b6cff;--good:#3ac58b;--bad:#f07777}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 10% 0%,#1c2340 0,transparent 35%),var(--bg);color:var(--text);font:14px Inter,ui-sans-serif,system-ui,Segoe UI,Arial}
+header{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#0a0d13eF;backdrop-filter:blur(12px);z-index:5}
+.logo{font-weight:900;letter-spacing:.12em;font-size:17px}.logo span{color:var(--accent)}.sub{color:var(--muted);font-size:12px;margin-top:4px}
+main{max-width:1440px;margin:28px auto;padding:0 22px}.layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:22px}
+nav{position:sticky;top:94px;align-self:start;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px}
+nav button{width:100%;text-align:left;background:transparent;color:var(--muted);border:0;padding:12px;border-radius:10px;cursor:pointer;font-weight:650}
+nav button.active,nav button:hover{background:#242c43;color:white}
+section.panel,.panel{background:linear-gradient(145deg,#151e2d,#101620);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:18px;box-shadow:0 14px 40px #0002}
+h1{font-size:26px;margin:0 0 7px}h2{font-size:17px;margin:0 0 14px}h3{font-size:14px;margin:0 0 9px}
+.muted{color:var(--muted)}.small{font-size:12px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.stat{background:#0b111b;border:1px solid #222d40;border-radius:13px;padding:16px}.stat b{display:block;font-size:27px;margin-top:9px}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+label{display:block;color:#c3cede;font-size:12px;margin:10px 0 6px}
+input,select,textarea{width:100%;background:#090f18;color:var(--text);border:1px solid #344258;border-radius:9px;padding:11px;font:inherit}
+textarea{min-height:105px;resize:vertical}button.primary{background:var(--accent);border:0;color:white;font-weight:750;padding:11px 15px;border-radius:9px;cursor:pointer}
+button.secondary{background:#263247;color:white;border:1px solid #3a4860;padding:10px 13px;border-radius:9px;cursor:pointer}
+button.danger{background:#522b37;color:#ffd9e0;border:1px solid #7e4050;padding:8px 10px;border-radius:8px}
+button:disabled{opacity:.5;cursor:not-allowed}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid #253045}
+.row:last-child{border-bottom:0}.pill{font-size:11px;font-weight:800;border-radius:20px;padding:5px 9px;background:#24344a;color:#bdd3f2;white-space:nowrap}.pill.good{background:#15372c;color:#8ce8bd}.pill.bad{background:#40252b;color:#ffb4b4}
+.hidden{display:none!important}.notice{padding:11px 13px;border-radius:10px;background:#202c40;color:#d9e5f7;margin:12px 0;white-space:pre-wrap}.notice.error{background:#3b222a;color:#ffcccc}.notice.good{background:#17382d;color:#b4f6d3}
+.item{padding:14px 0;border-bottom:1px solid #253045}.item:last-child{border-bottom:0}.item-title{font-weight:750;font-size:14px}.item-meta{color:var(--muted);font-size:12px;margin-top:5px;overflow-wrap:anywhere}
+.fieldrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}.inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.inline input{max-width:360px}.view{display:none}.view.active{display:block}
+.license-banner{padding:16px;border:1px solid #51437e;background:#211b37;border-radius:13px;margin-bottom:18px}
+pre{white-space:pre-wrap;word-break:break-word;color:#b8c5d9}.empty{padding:25px;text-align:center;color:var(--muted)}
+@media(max-width:900px){.layout{grid-template-columns:1fr}nav{position:static;display:flex;overflow:auto}nav button{white-space:nowrap;width:auto}.grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){header{padding:0 14px}main{padding:0 12px;margin:16px auto}.cols,.fieldrow{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <div><div class="logo">VI RUSH <span>CONTENT OS</span></div><div class="sub">Self-hosted content automation platform</div></div>
+  <div class="inline"><span id="accountState" class="pill">Not connected</span><button id="logout" class="secondary hidden">Sign out</button></div>
+</header>
+<main>
+  <section id="loginPanel" class="panel" style="max-width:480px;margin:8vh auto">
+    <h1>Welcome back</h1><p class="muted">Sign in to your private Content OS installation.</p>
+    <label>Admin password</label><input id="password" type="password" autocomplete="current-password" placeholder="Your installation password">
+    <div class="actions"><button class="primary" id="loginBtn">Sign in</button></div><div id="loginMessage" class="notice hidden"></div>
+  </section>
+  <div id="app" class="hidden">
+    <div id="licenseBanner" class="license-banner">
+      <div class="inline" style="justify-content:space-between"><div><b>Product activation</b><div class="muted small">A separate one-device license is issued for every customer installation.</div></div><span id="licenseState" class="pill bad">Not activated</span></div>
+      <div class="inline" style="margin-top:12px"><input id="licenseKey" placeholder="VI-RUSH-... license key"><button id="activateBtn" class="primary">Activate license</button></div>
+      <div id="licenseMessage" class="small muted" style="margin-top:8px"></div>
+    </div>
+    <div class="layout">
+      <nav>
+        <button class="active" data-view="overview">Overview</button>
+        <button data-view="sources">Source connectors</button>
+        <button data-view="destinations">Publishing accounts</button>
+        <button data-view="pipelines">Automation pipelines</button>
+        <button data-view="library">Content library</button>
+        <button data-view="jobs">Jobs & analytics</button>
+      </nav>
+      <div>
+        <section class="view active" id="view-overview">
+          <div style="margin:0 0 18px"><h1>Production overview</h1><div class="muted">Connect sources, create a workflow, clear rights, then render and publish.</div></div>
+          <div class="grid" id="stats">
+            <div class="stat">Sources<b>—</b></div><div class="stat">Rights cleared<b>—</b></div><div class="stat">Rendered<b>—</b></div><div class="stat">Published<b>—</b></div>
+          </div>
+          <div class="panel" style="margin-top:18px"><h2>Getting started</h2><div class="row"><span>1. Connect content sources</span><button class="secondary" data-goto="sources">Open connectors</button></div><div class="row"><span>2. Connect YouTube, Instagram or TikTok</span><button class="secondary" data-goto="destinations">Open destinations</button></div><div class="row"><span>3. Build an automated pipeline</span><button class="secondary" data-goto="pipelines">Create pipeline</button></div><div class="row"><span>4. Review source rights, render and publish</span><button class="secondary" data-goto="library">Open content library</button></div></div>
+          <div class="panel"><div class="inline" style="justify-content:space-between"><h2>Recent jobs</h2><button class="secondary" id="refreshAll">Refresh dashboard</button></div><div id="recentJobs" class="empty">No jobs loaded yet.</div></div>
+        </section>
+
+        <section class="view" id="view-sources">
+          <h1>Source connectors</h1><p class="muted">Use native adapters or configure your own REST API. Credentials are encrypted before they are stored.</p>
+          <div class="panel">
+            <h2>Add a source</h2>
+            <div class="fieldrow"><div><label>Connector type</label><select id="sourceType"><option value="rss">RSS / Podcast feed</option><option value="http_json">Custom REST API</option><option value="twitch">Twitch clips</option><option value="youtube">YouTube playlist</option></select></div><div><label>Display name</label><input id="sourceName" placeholder="My content source"></div></div>
+            <label>Configuration JSON</label><textarea id="sourceConfig">{"feed_url":"https://example.com/feed.xml"}</textarea>
+            <label>Credentials JSON (encrypted at rest)</label><textarea id="sourceCredentials">{"api_secret":""}</textarea>
+            <div class="actions"><button class="primary" id="addSource">Test and connect source</button></div>
+            <div class="muted small">RSS: feed_url. Custom API: url, items_path, id_path, title_path, url_path, media_url_path and auth_type. Twitch: broadcaster_id plus client_id/client_secret. YouTube: playlist_id plus api_key.</div>
+            <div id="sourceMessage" class="notice hidden"></div>
+          </div>
+          <div class="panel"><div class="inline" style="justify-content:space-between"><h2>Connected sources</h2><button id="loadSources" class="secondary">Refresh</button></div><div id="sourceList" class="empty">Loading sources…</div></div>
+        </section>
+
+        <section class="view" id="view-destinations">
+          <h1>Publishing accounts</h1><p class="muted">Bring your own platform credentials. Each network keeps its own permissions and API approval status.</p>
+          <div class="panel">
+            <h2>Connect a publishing account</h2>
+            <div class="fieldrow"><div><label>Platform</label><select id="destinationPlatform"><option value="youtube">YouTube Shorts</option><option value="instagram">Instagram Reels</option><option value="tiktok">TikTok</option></select></div><div><label>Account label</label><input id="destinationName" placeholder="Main channel"></div></div>
+            <label>Configuration JSON</label><textarea id="destinationConfig">{"privacy":"private","privacy_level":"SELF_ONLY"}</textarea>
+            <label>Credentials JSON (encrypted at rest)</label><textarea id="destinationCredentials">{"client_id":"","client_secret":"","refresh_token":""}</textarea>
+            <div class="actions"><button class="primary" id="addDestination">Save publishing account</button></div>
+            <div class="muted small">YouTube: client_id/client_secret/refresh_token. Instagram: user_id/access_token/api_version. TikTok: access_token/verified_url_prefix. Start with private/test visibility until each platform approves the app and account.</div>
+            <div id="destinationMessage" class="notice hidden"></div>
+          </div>
+          <div class="panel"><h2>Connected publishing accounts</h2><div id="destinationList" class="empty">Loading destinations…</div></div>
+        </section>
+
+        <section class="view" id="view-pipelines">
+          <h1>Automation pipelines</h1><p class="muted">Define reusable source-to-platform workflows. Discovery never implies publication rights.</p>
+          <div class="panel">
+            <h2>Create a pipeline</h2>
+            <label>Pipeline name</label><input id="pipelineName" placeholder="Daily short-form factory">
+            <label>Source connector IDs (comma-separated)</label><input id="pipelineSources" placeholder="Paste connector IDs">
+            <label>Destination IDs (comma-separated)</label><input id="pipelineDestinations" placeholder="Paste destination IDs">
+            <label>Pipeline settings JSON</label><textarea id="pipelineSettings">{"aspect_ratio":"9:16","max_duration_seconds":90,"preserve_source_audio":true,"auto_publish":false}</textarea>
+            <div class="actions"><button id="createPipeline" class="primary">Create pipeline</button></div><div id="pipelineMessage" class="notice hidden"></div>
+          </div>
+          <div class="panel"><h2>Saved pipelines</h2><div id="pipelineList" class="empty">Loading pipelines…</div></div>
+        </section>
+
+        <section class="view" id="view-library">
+          <h1>Content library</h1><p class="muted">Import your own content or content you are authorized to use. Rights evidence is mandatory before rendering or publication.</p>
+          <div class="panel">
+            <h2>Import a source item</h2><label>HTTPS source page URL</label><input id="itemUrl" placeholder="https://…">
+            <div class="fieldrow"><div><label>Title</label><input id="itemTitle" placeholder="Source title"></div><div><label>Creator / owner</label><input id="itemCreator" placeholder="Creator name"></div></div>
+            <label>Description</label><textarea id="itemDescription"></textarea><div class="actions"><button id="importItem" class="primary">Import to library</button></div><div id="itemMessage" class="notice hidden"></div>
+          </div>
+          <div class="panel"><div class="inline" style="justify-content:space-between"><h2>Content items</h2><button class="secondary" id="loadItems">Refresh</button></div><div id="itemList" class="empty">Loading content…</div></div>
+        </section>
+
+        <section class="view" id="view-jobs">
+          <h1>Jobs & analytics</h1><p class="muted">See discovery, render and publishing states, including failures and platform responses.</p>
+          <div class="panel"><h2>Analytics summary</h2><div id="analytics" class="grid"></div></div>
+          <div class="panel"><div class="inline" style="justify-content:space-between"><h2>Job history</h2><button class="secondary" id="loadJobs">Refresh jobs</button></div><div id="jobList" class="empty">Loading job history…</div></div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="notice hidden"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const api = async (path, options={}) => {
+  const response = await fetch(path,{credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})},...options});
+  const data = await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(data.error || data.reason || ("HTTP "+response.status));
+  return data;
+};
+const note = (id,message,error=false) => { const el=$(id); el.textContent=message; el.classList.remove("hidden","error","good"); el.classList.add(error?"error":"good"); };
+const toast = (message,error=false) => { const el=$("toast"); el.textContent=message; el.classList.remove("hidden","error","good"); el.classList.add(error?"error":"good"); setTimeout(()=>el.classList.add("hidden"),5000); };
+const esc = value => String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const jsonField = id => { try{return JSON.parse($(id).value||"{}")}catch{throw new Error("Check the JSON format in "+id)} };
+function navigate(name){document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));$("view-"+name).classList.add("active");document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===name));loadView(name).catch(e=>toast(e.message,true));}
+async function loadView(name){
+ if(name==="overview"){await loadAnalytics();await loadJobs(true)}
+ if(name==="sources") await loadSources();
+ if(name==="destinations") await loadDestinations();
+ if(name==="pipelines") await loadPipelines();
+ if(name==="library") await loadItems();
+ if(name==="jobs"){await loadAnalytics();await loadJobs()}
+}
+async function authenticate(){
+ try{await api("/api/v1/auth/login",{method:"POST",body:JSON.stringify({password:$("password").value})});$("loginPanel").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");$("accountState").textContent="Connected";await loadLicense();await loadView("overview");}
+ catch(e){$("loginMessage").classList.remove("hidden");note("loginMessage",e.message,true)}
+}
+async function loadLicense(){
+ try{const data=await api("/api/v1/license");if(data.ok){$("licenseState").textContent=data.plan.toUpperCase();$("licenseState").className="pill good";$("licenseMessage").textContent="Licensed to "+(data.customer||"customer")+" · "+data.installationId;$("licenseBanner").classList.add("hidden");}else{$("licenseState").textContent=data.reason||"Not activated";$("licenseState").className="pill bad";$("licenseMessage").textContent="This installation needs a valid commercial license.";}}
+ catch(e){$("licenseMessage").textContent=e.message}
+}
+async function activateLicense(){try{const data=await api("/api/v1/license/activate",{method:"POST",body:JSON.stringify({licenseKey:$("licenseKey").value})});note("licenseMessage","Activated "+data.plan+" license.");await loadLicense();await loadView("overview");}catch(e){note("licenseMessage",e.message,true)}}
+async function loadSources(){const d=await api("/api/v1/connectors");$("sourceList").innerHTML=d.connectors.length?d.connectors.map(x=>'<div class="row"><div><b>'+esc(x.name)+'</b><div class="item-meta">'+esc(x.type)+' · '+esc(x.id)+'</div><div class="item-meta">'+esc(x.lastError||x.status)+'</div></div><div class="actions"><button class="secondary" onclick="syncSource(\''+esc(x.id)+'\')">Sync</button><button class="danger" onclick="deleteSource(\''+esc(x.id)+'\')">Remove</button></div></div>').join(""):'<div class="empty">No source connectors yet.</div>';}
+async function addSource(){try{const d=await api("/api/v1/connectors",{method:"POST",body:JSON.stringify({type:$("sourceType").value,name:$("sourceName").value,config:jsonField("sourceConfig"),credentials:jsonField("sourceCredentials")})});note("sourceMessage","Connected. Test returned "+d.test.sampleCount+" source item(s).");await loadSources();}catch(e){note("sourceMessage",e.message,true)}}
+async function syncSource(id){try{const d=await api("/api/v1/connectors/"+id+"/sync",{method:"POST",body:"{}"});toast("Discovery job queued: "+d.jobId);await loadJobs(true)}catch(e){toast(e.message,true)}}
+async function deleteSource(id){if(!confirm("Remove this source connector?"))return;try{await api("/api/v1/connectors/"+id,{method:"DELETE"});await loadSources()}catch(e){toast(e.message,true)}}
+async function loadDestinations(){const d=await api("/api/v1/destinations");$("destinationList").innerHTML=d.destinations.length?d.destinations.map(x=>'<div class="row"><div><b>'+esc(x.name)+'</b><div class="item-meta">'+esc(x.platform)+' · '+esc(x.id)+'</div></div><span class="pill good">'+esc(x.status)+'</span></div>').join(""):'<div class="empty">No publishing accounts connected.</div>';}
+async function addDestination(){try{const d=await api("/api/v1/destinations",{method:"POST",body:JSON.stringify({platform:$("destinationPlatform").value,name:$("destinationName").value,config:jsonField("destinationConfig"),credentials:jsonField("destinationCredentials")})});note("destinationMessage","Publishing account saved: "+d.destination.name);await loadDestinations();}catch(e){note("destinationMessage",e.message,true)}}
+async function loadPipelines(){const d=await api("/api/v1/pipelines");$("pipelineList").innerHTML=d.pipelines.length?d.pipelines.map(x=>'<div class="row"><div><b>'+esc(x.name)+'</b><div class="item-meta">'+x.connector_ids.length+' source(s) · '+x.destination_ids.length+' destination(s) · '+esc(x.id)+'</div></div><button class="primary" onclick="runPipeline(\''+esc(x.id)+'\')">Run discovery</button></div>').join(""):'<div class="empty">No pipelines created yet.</div>';}
+async function createPipeline(){try{const ids=x=>x.split(",").map(t=>t.trim()).filter(Boolean);const d=await api("/api/v1/pipelines",{method:"POST",body:JSON.stringify({name:$("pipelineName").value,connectorIds:ids($("pipelineSources").value),destinationIds:ids($("pipelineDestinations").value),settings:jsonField("pipelineSettings")})});note("pipelineMessage","Pipeline created: "+d.pipeline.id);await loadPipelines();}catch(e){note("pipelineMessage",e.message,true)}}
+async function runPipeline(id){try{const d=await api("/api/v1/pipelines/"+id+"/run",{method:"POST",body:"{}"});toast(d.jobs.length+" source discovery job(s) queued.");await loadJobs(true)}catch(e){toast(e.message,true)}}
+async function importItem(){try{const d=await api("/api/v1/items",{method:"POST",body:JSON.stringify({sourceUrl:$("itemUrl").value,title:$("itemTitle").value,creatorName:$("itemCreator").value,description:$("itemDescription").value})});note("itemMessage","Imported source item: "+d.item.id);await loadItems()}catch(e){note("itemMessage",e.message,true)}}
+async function rightsItem(id){const evidence=prompt("Enter the permission/license record URL or other evidence reference for this exact source:");if(!evidence)return;try{await api("/api/v1/items/"+id+"/rights",{method:"POST",body:JSON.stringify({rightsStatus:"cleared",rightsEvidence:evidence,confirmOwnership:true})});toast("Rights record saved.");await loadItems()}catch(e){toast(e.message,true)}}
+async function renderItem(id){try{const d=await api("/api/v1/items/"+id+"/render",{method:"POST",body:"{}"});toast("Render job queued: "+d.jobId);await loadJobs(true)}catch(e){toast(e.message,true)}}
+async function publishItem(id){const selected=[...document.querySelectorAll("[data-dest]:checked")].map(x=>x.value);if(!selected.length){toast("Choose at least one publishing account.",true);return;}if(!confirm("Publish this source to the selected accounts? Confirm that you own or have rights to this content."))return;try{const d=await api("/api/v1/items/"+id+"/publish",{method:"POST",body:JSON.stringify({destinationIds:selected,userConsent:true})});toast(d.jobs.length+" publishing job(s) queued.");await loadJobs(true)}catch(e){toast(e.message,true)}}
+async function loadItems(){const [items,dest]=await Promise.all([api("/api/v1/items"),api("/api/v1/destinations")]);const choices=dest.destinations.map(x=>'<label class="inline small"><input type="checkbox" data-dest value="'+esc(x.id)+'" style="width:auto">'+esc(x.name)+'</label>').join("");$("itemList").innerHTML=items.items.length?items.items.map(x=>'<div class="item"><div class="item-title">'+esc(x.title)+'</div><div class="item-meta">'+esc(x.creatorName)+' · '+esc(x.provider)+' · '+esc(x.status)+' · score '+esc(x.score)+'</div><div class="item-meta">'+esc(x.sourceUrl)+'</div><div class="actions"><span class="pill '+(x.rightsStatus==="cleared"?"good":"bad")+'">'+esc(x.rightsStatus)+'</span>'+ (x.rightsStatus==="cleared"?"":'<button class="secondary" onclick="rightsItem(\''+esc(x.id)+'\')">Record rights evidence</button>')+'<button class="secondary" '+(x.rightsStatus!=="cleared"?"disabled":"")+' onclick="renderItem(\''+esc(x.id)+'\')">Render vertical MP4</button></div><div class="actions">'+choices+'<button class="primary" '+(x.rightsStatus!=="cleared"?"disabled":"")+' onclick="publishItem(\''+esc(x.id)+'\')">Publish selected</button></div></div>').join(""):'<div class="empty">No content items found. Sync a connector or import a source you are authorized to use.</div>';}
+async function loadJobs(quiet=false){const d=await api("/api/v1/jobs");const html=d.jobs.map(x=>'<div class="row"><div><b>'+esc(x.type)+'</b><div class="item-meta">'+esc(x.id)+' · '+esc(x.stage)+' · '+esc(x.progress)+'%</div>'+(x.error?'<div class="item-meta" style="color:#ffaaaa">'+esc(x.error)+'</div>':'')+'</div><span class="pill '+(x.status==="completed"?"good":x.status==="failed"?"bad":"")+'">'+esc(x.status)+'</span></div>').join("");$("jobList").innerHTML=html||'<div class="empty">No jobs recorded yet.</div>';if($("recentJobs"))$("recentJobs").innerHTML=html||'<div class="empty">No recent jobs yet.</div>';}
+async function loadAnalytics(){const d=await api("/api/v1/analytics");const m=d.metrics;$("analytics").innerHTML=Object.entries(m).map(([k,v])=>'<div class="stat">'+esc(k.replaceAll("_"," "))+'<b>'+esc(v)+'</b></div>').join("");$("stats").innerHTML=[["Sources",m.content_items],["Rights cleared",m.rights_cleared],["Rendered",m.rendered],["Published",m.published]].map(x=>'<div class="stat">'+esc(x[0])+'<b>'+esc(x[1])+'</b></div>').join("");}
+$("loginBtn").addEventListener("click",authenticate);$("password").addEventListener("keydown",e=>{if(e.key==="Enter")authenticate()});$("activateBtn").addEventListener("click",activateLicense);$("logout").addEventListener("click",async()=>{await api("/api/v1/auth/logout",{method:"POST",body:"{}"});location.reload()});
+document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.view)));document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.goto)));
+$("addSource").addEventListener("click",addSource);$("loadSources").addEventListener("click",loadSources);$("addDestination").addEventListener("click",addDestination);$("createPipeline").addEventListener("click",createPipeline);$("importItem").addEventListener("click",importItem);$("loadItems").addEventListener("click",loadItems);$("loadJobs").addEventListener("click",()=>loadJobs());$("refreshAll").addEventListener("click",()=>loadView("overview"));
+$("sourceType").addEventListener("change",()=>{const type=$("sourceType").value;const examples={rss:['{"feed_url":"https://example.com/feed.xml"}','{}'],http_json:['{"url":"https://api.example.com/items","items_path":"data","id_path":"id","title_path":"title","url_path":"url","auth_type":"bearer"}','{"api_secret":""}'],twitch:['{"broadcaster_id":"123456","limit":50}','{"client_id":"","client_secret":""}'],youtube:['{"playlist_id":"PL...","limit":50}','{"api_key":""}']};$("sourceConfig").value=examples[type][0];$("sourceCredentials").value=examples[type][1];});
+$("destinationPlatform").addEventListener("change",()=>{const type=$("destinationPlatform").value;const values={youtube:['{"privacy":"private"}','{"client_id":"","client_secret":"","refresh_token":""}'],instagram:['{}','{"user_id":"","access_token":"","api_version":"vXX.0"}'],tiktok:['{"privacy_level":"SELF_ONLY"}','{"access_token":"","verified_url_prefix":"https://media.example.com/"}']};$("destinationConfig").value=values[type][0];$("destinationCredentials").value=values[type][1];});
+api("/api/v1/auth/me").then(()=>{$("loginPanel").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");$("accountState").textContent="Connected";loadLicense().then(()=>loadView("overview"));}).catch(()=>{});
+</script>
+</body>
+</html>
