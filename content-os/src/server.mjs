@@ -126,7 +126,7 @@ async function countRows(table, workspaceId) {
   const allowed = new Set(["workspaces", "connectors", "brands", "pipelines", "destinations"]);
   if (!allowed.has(table)) throw new Error("Invalid limit resource.");
   const result = table === "workspaces"
-    ? await pool.query("SELECT COUNT(*)::int AS n FROM workspaces WHERE status=$1", ["active"])
+    ? await pool.query("SELECT COUNT(*)::int AS n FROM workspaces WHERE status=$1 AND slug<>$2", ["active","default"])
     : await pool.query("SELECT COUNT(*)::int AS n FROM " + table + " WHERE workspace_id=$1", [workspaceId]);
   return Number(result.rows[0]?.n || 0);
 }
@@ -373,7 +373,7 @@ async function route(req, res) {
     requireFeature(license, "source_connectors");
     const checked = validateDestinationSelection(destinations, featureSet(plan));
     if (!connectors.length) return sendJson(res, 400, { error:"At least one source connector is required." });
-    const connCheck = await pool.query("SELECT id FROM connectors WHERE workspace_id=$1 AND id=ANY($2::uuid[])", [workspaceId,connectors]);
+    if (body.brandId) {\n      const brandCheck = await pool.query("SELECT id FROM brands WHERE id=$1 AND workspace_id=$2", [body.brandId,workspaceId]);\n      if (!brandCheck.rowCount) return sendJson(res,400,{error:"Brand does not belong to this workspace."});\n    }\n    const connCheck = await pool.query("SELECT id FROM connectors WHERE workspace_id=$1 AND id=ANY($2::uuid[])", [workspaceId,connectors]);
     if (connCheck.rowCount !== new Set(connectors).size) return sendJson(res, 400, { error:"One or more source connectors do not exist in this workspace." });
     if (destinations.length && checked.ok === false) return sendJson(res, 400, checked);
     if (destinations.length) {
