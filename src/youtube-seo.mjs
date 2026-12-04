@@ -140,7 +140,9 @@ export function buildYouTubeMetadata({
     "matching tattoes", "matching tattoos", "mikkaa attenborough",
     "first robbery speed", "bro omega sus", "cooked them", "joe meets mandy",
     "highlight part", "automated twitch highlight",
+    "you have to see this gta 6 moment", "unreal gta 6 driving moment",
   ]).has(normalizedTopic)
+    || /^(?:you have to see this|you will not believe this|you won't believe this)\s+(?:gta\s*(?:vi|6)\s+)?(?:moment|clip|gameplay)$/i.test(topic)
     || /^(?:[a-z0-9_]+\s*-\s*)?highlight\s+[a-f0-9]{4,}(?:\s+part\s+\d+)?$/i.test(topic)
     || /^(?:[a-z0-9_]+\s+)?(?:highlight|stream clip)(?:\s+part\s+\d+)?$/i.test(topic)
 
