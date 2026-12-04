@@ -16,10 +16,12 @@ test("adult and sexualized title signals are penalized, never rewarded", () => {
   assert.match(mature.score_reason, /adult-content risk penalty/);
 });
 
-test("prefers focused Shorts durations over long generic clips", () => {
-  const focused = scoreClip("GTA 6 police chase turns into a crash", 1000, 35);
-  const long = scoreClip("GTA 6 police chase turns into a crash", 1000, 110);
-  assert.ok(focused.score > long.score);
+test("prefers the requested 50–80 second Shorts range while retaining shorter fallbacks", () => {
+  const target = scoreClip("GTA 6 police chase turns into a crash", 1000, 65);
+  const shorter = scoreClip("GTA 6 police chase turns into a crash", 1000, 35);
+  const tooLong = scoreClip("GTA 6 police chase turns into a crash", 1000, 110);
+  assert.ok(target.score > shorter.score);
+  assert.ok(shorter.score > tooLong.score);
 });
 
 test("does not grant event points for the game name or gameplay word alone", () => {

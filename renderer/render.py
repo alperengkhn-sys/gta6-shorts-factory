@@ -293,8 +293,8 @@ def summarize_frame_motion(frame_deltas, duration, sample_rate=2.0):
     }
 
 
-def measure_frame_motion(media, duration, sample_rate=2):
-    """Decode a tiny grayscale preview and measure pixel changes between adjacent frames."""
+def measure_frame_motion_samples(media, sample_rate=2):
+    """Return timestamped frame-motion samples from a small grayscale preview."""
     width, height = 160, 90
     command = [
         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(media),
@@ -308,15 +308,24 @@ def measure_frame_motion(media, duration, sample_rate=2):
     frame_size = width * height
     usable = len(result.stdout) - (len(result.stdout) % frame_size)
     frames = [result.stdout[i:i + frame_size] for i in range(0, usable, frame_size)]
-    deltas = []
-    for previous, current in zip(frames, frames[1:]):
+    samples = []
+    rate = max(0.1, float(sample_rate))
+    for index, (previous, current) in enumerate(zip(frames, frames[1:]), start=1):
         total = sum(abs(a - b) for a, b in zip(previous, current))
-        deltas.append(total / frame_size)
-    return summarize_frame_motion(deltas, duration, sample_rate=sample_rate)
+        samples.append((index / rate, total / frame_size))
+    return samples
+
+
+def measure_frame_motion(media, duration, sample_rate=2):
+    """Summarize timestamped motion samples for a whole clip."""
+    samples = measure_frame_motion_samples(media, sample_rate=sample_rate)
+    return summarize_frame_motion(
+        [value for _, value in samples], duration, sample_rate=sample_rate
+    )
 
 
 
-def media_analysis(media):
+def media_analysis(media, include_motion_samples=False):
     info=json.loads(run(["ffprobe","-v","error","-show_entries","format=duration:stream=index,codec_type,codec_name,width,height,r_frame_rate,channels,sample_rate","-of","json",str(media)]))
     streams=info.get("streams",[])
     video=next((s for s in streams if s.get("codec_type")=="video"),{})
@@ -370,16 +379,20 @@ def media_analysis(media):
                     mean_volume_db=float(line.split("mean_volume:",1)[1].split("dB",1)[0].strip())
         except Exception:
             mean_volume_db=None
+    motion_samples = []
     try:
-        motion_metrics=measure_frame_motion(media,duration,sample_rate=2)
+        motion_samples = measure_frame_motion_samples(media, sample_rate=2)
+        motion_metrics = summarize_frame_motion(
+            [value for _, value in motion_samples], duration, sample_rate=2
+        )
     except (subprocess.TimeoutExpired, OSError, RuntimeError):
-        motion_metrics={
-            "frame_motion_mean":None,
-            "active_motion_ratio":0.0,
-            "max_static_seconds":duration,
-            "motion_samples":0
+        motion_metrics = {
+            "frame_motion_mean": None,
+            "active_motion_ratio": 0.0,
+            "max_static_seconds": duration,
+            "motion_samples": 0
         }
-    return {
+    result = {
         "duration":round(duration,3),
         "video":{"width":video.get("width"),"height":video.get("height"),"fps":fps_value,"codec":video.get("codec_name")},
         "audio":{"present":bool(audio),"codec":audio.get("codec_name"),"channels":audio.get("channels"),"sample_rate":audio.get("sample_rate")},
@@ -391,6 +404,9 @@ def media_analysis(media):
         "_silence_intervals":silence_intervals,
         "_scene_change_times":scene_times
     }
+    if include_motion_samples:
+        result["_motion_samples"] = motion_samples
+    return result
 
 
 
@@ -655,32 +671,57 @@ def make_cover(video, title, duration, destination):
 
 
 
-def select_highlight_window(duration, silence_intervals, scene_times, window=175.0, stride=10.0):
-    """Choose an active window using non-silent audio and detected scene changes."""
-    duration=float(duration)
-    if duration<=window:
-        return 0.0,duration,0.0
-    window=min(float(window),duration)
-    stride=max(1.0,float(stride))
-    last=max(0.0,duration-window)
-    starts=[]
-    cursor=0.0
-    while cursor<last:
+def select_highlight_window(duration, silence_intervals, scene_times, window=175.0,
+                            stride=10.0, motion_samples=None):
+    """Choose the strongest continuous source window using motion, audio and scene changes."""
+    duration = float(duration)
+    if duration <= window:
+        return 0.0, duration, 0.0
+    window = min(float(window), duration)
+    stride = max(1.0, float(stride))
+    last = max(0.0, duration - window)
+    starts = []
+    cursor = 0.0
+    while cursor < last:
         starts.append(cursor)
-        cursor+=stride
+        cursor += stride
     starts.append(last)
-    best=(0.0,-1.0)
+
+    samples = [
+        (float(timestamp), float(value))
+        for timestamp, value in (motion_samples or [])
+        if math.isfinite(float(timestamp)) and math.isfinite(float(value))
+    ]
+    best = (0.0, -1.0)
     for start in starts:
-        end=start+window
-        silent=0.0
-        for silence_start,silence_end in silence_intervals:
-            silent+=max(0.0,min(end,silence_end)-max(start,silence_start))
-        active=max(0.0,window-min(window,silent))
-        scenes=sum(1 for point in scene_times if start<=point<end)
-        score=active+1.5*scenes
-        if score>best[1]:
-            best=(start,score)
-    return round(best[0],2),round(window,2),round(best[1],2)
+        end = start + window
+        silent = 0.0
+        for silence_start, silence_end in silence_intervals:
+            silent += max(0.0, min(end, silence_end) - max(start, silence_start))
+        audio_activity = max(0.0, window - min(window, silent)) / window
+        scene_count = sum(1 for point in scene_times if start <= point < end)
+        scene_density = min(1.0, scene_count / max(3.0, window / 8.0))
+        window_motion = [value for timestamp, value in samples if start < timestamp <= end]
+
+        if window_motion:
+            active_motion = sum(value >= 2.0 for value in window_motion) / len(window_motion)
+            mean_motion = sum(window_motion) / len(window_motion)
+            motion_intensity = min(1.0, mean_motion / 8.0)
+            # Movement is the leading signal; audio and cuts help break ties,
+            # but a loud/static segment cannot outrank visibly active gameplay.
+            score = (
+                0.52 * active_motion
+                + 0.18 * motion_intensity
+                + 0.20 * audio_activity
+                + 0.10 * scene_density
+            )
+        else:
+            # Safe fallback when ffmpeg cannot provide timestamped motion.
+            score = 0.70 * audio_activity + 0.30 * scene_density
+
+        if score > best[1]:
+            best = (start, score)
+    return round(best[0], 2), round(window, 2), round(best[1] * 100.0, 2)
 
 
 def auto_trim_silence(media, workdir, minimum_remaining=25.0):
@@ -760,7 +801,7 @@ def main():
     title=clean(a.title)[:90]
     max_source_seconds=float(a.max_source_seconds)
     if not math.isfinite(max_source_seconds) or max_source_seconds<25.0 or max_source_seconds>175.0:
-        raise SystemExit("Permission limit must be between 45 and 175 seconds of source footage.")
+        raise SystemExit("Permission limit must be between 25 and 175 seconds of source footage.")
     out=Path(a.output).resolve(); out.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory() as td:
         w=Path(td); media=w/"source.mp4"
@@ -778,15 +819,17 @@ def main():
             raise RuntimeError(f"Source clip is only {source_duration:.1f} seconds. The channel minimum is 25 seconds; shorter clips are rejected.")
         if not has_source_audio:
             raise RuntimeError("Source clip has no audio stream; refusing to add synthetic audio.")
-        source_analysis=media_analysis(media)
+        source_analysis=media_analysis(media, include_motion_samples=True)
         source_quality=validate_source_quality(source_duration, source_analysis.get("video", {}))
         silence_intervals=source_analysis.pop("_silence_intervals",[])
         scene_times=source_analysis.pop("_scene_change_times",[])
-        # Keep a focused, fast-moving 25–45 second Short. Use the most active
-        # continuous source window that stays within the creator's permission.
-        target_source_window=min(max_source_seconds,45.0)
+        motion_samples=source_analysis.pop("_motion_samples",[])
+        # Keep the most active continuous window up to 80 seconds. The
+        # discovery score prefers 50–80 seconds; shorter source clips stay intact.
+        target_source_window=min(max_source_seconds,80.0)
         highlight_start,highlight_duration,highlight_score=select_highlight_window(
-            source_duration,silence_intervals,scene_times,window=target_source_window
+            source_duration,silence_intervals,scene_times,
+            window=target_source_window,motion_samples=motion_samples
         )
         selected_source=media
         if source_duration>highlight_duration:
@@ -834,7 +877,7 @@ def main():
             "start_seconds":highlight_start,
             "duration_seconds":highlight_duration,
             "activity_score":highlight_score,
-            "method":"non-silent audio + scene-change density",
+            "method":"measured frame motion + non-silent audio + scene-change density",
             "source_window_limit_seconds":target_source_window
         }
         analysis["vision_review"]=vision_review(media_for_render,w,analysis,title)

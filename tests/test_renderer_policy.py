@@ -74,6 +74,28 @@ class RendererPolicyTests(unittest.TestCase):
         self.assertGreaterEqual(summary["active_motion_ratio"], 0.5)
         self.assertEqual(summary["max_static_seconds"], 1.0)
 
+    def test_highlight_selector_prefers_the_visually_active_window(self):
+        samples = []
+        for index in range(1, 161):
+            timestamp = index / 2.0
+            value = 0.4 if timestamp <= 80 else 5.0
+            samples.append((timestamp, value))
+        start, duration, score = render.select_highlight_window(
+            160, [(0, 80)], [5, 15, 25, 35, 45, 55, 65, 75],
+            window=80, stride=10, motion_samples=samples,
+        )
+        self.assertEqual(start, 80.0)
+        self.assertEqual(duration, 80.0)
+        self.assertGreater(score, 70.0)
+
+    def test_highlight_selector_has_safe_fallback_without_motion_samples(self):
+        start, duration, score = render.select_highlight_window(
+            160, [(0, 40)], [90, 100, 110, 120], window=80, stride=10,
+        )
+        self.assertEqual(start, 80.0)
+        self.assertEqual(duration, 80.0)
+        self.assertGreater(score, 0.0)
+
     def test_source_shorter_than_25_seconds_is_rejected(self):
         with self.assertRaisesRegex(RuntimeError, "25 seconds"):
             render.validate_source_quality(24.9, {"width": 1920, "height": 1080, "fps": 60})

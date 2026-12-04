@@ -158,9 +158,9 @@ jobs:
           video = info["streams"][0]
           assert (video["width"], video["height"], video["codec_name"]) == (1080, 1920, "h264"), video
           duration = float(info["format"]["duration"])
-          assert 44.0 <= duration <= 46.0, duration
+          assert 79.0 <= duration <= 81.0, duration
           analysis = json.load(open("render-analysis.json", encoding="utf-8"))
-          assert analysis["highlight_selection"]["source_window_limit_seconds"] == 45.0
+          assert analysis["highlight_selection"]["source_window_limit_seconds"] == 80.0
           assert analysis["ai_voiceover_added"] is False
           PY
           test -s render-analysis.json

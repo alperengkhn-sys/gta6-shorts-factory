@@ -34,10 +34,11 @@ export function scoreClip(title, views, duration) {
     : viewCount >= 3000 ? 8
       : viewCount >= 1000 ? 6
         : viewCount >= 250 ? 4 : 2;
-  const durationScore = seconds >= 25 && seconds <= 45 ? 22
-    : seconds <= 60 && seconds >= 25 ? 18
-      : seconds <= 90 && seconds >= 25 ? 10
-        : seconds <= 175 && seconds >= 25 ? 4 : 0;
+  const durationScore = seconds >= 50 && seconds <= 80 ? 22
+    : seconds >= 35 && seconds < 50 ? 18
+      : seconds >= 25 && seconds < 35 ? 14
+        : seconds > 80 && seconds <= 100 ? 12
+          : seconds > 100 && seconds <= 120 ? 6 : 0;
   const genericPenalty = !text || GENERIC.test(text) ? 18 : 0;
   const mundanePenalty = MUNDANE.test(normalized) ? 20 : 0;
   const maturePenalty = MATURE_RISK.test(normalized) ? 40 : 0;
@@ -55,7 +56,7 @@ export function scoreClip(title, views, duration) {
     format_score: clamp(specificityScore + durationScore + viewScore, 0, 42),
     score_reason: [
       matchedGroups.length ? matchedGroups.map((group) => group.name).join(", ") : "no clear event in source title",
-      seconds >= 25 && seconds <= 45 ? "short-form duration preferred" : "duration fit",
+      seconds >= 50 && seconds <= 80 ? "50–80 second format preferred" : "duration fit",
       maturePenalty ? "adult-content risk penalty" : "no adult-title penalty",
       "Twitch title/view heuristic only; final footage review remains required",
     ].join("; "),
