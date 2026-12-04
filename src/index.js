@@ -276,8 +276,8 @@ async function ensureSchema(db){
  await db.prepare(`CREATE TABLE IF NOT EXISTS render_batches (id TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'active',target_min INTEGER NOT NULL DEFAULT 5,target_max INTEGER NOT NULL DEFAULT 10,max_attempts INTEGER NOT NULL DEFAULT 50,attempts INTEGER NOT NULL DEFAULT 0,pending INTEGER NOT NULL DEFAULT 0,published INTEGER NOT NULL DEFAULT 0,failed INTEGER NOT NULL DEFAULT 0,eligible INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
  await ensureColumn(db,"render_batches","discovery_refreshed_at","TEXT");
  await ensureColumn(db,"render_batches","discovery_refresh_status","TEXT");
-  // Expand an in-progress legacy 5–10 batch to the current open-ended policy.
-  await db.prepare("UPDATE render_batches SET target_min=1,target_max=50,max_attempts=100,updated_at=CURRENT_TIMESTAMP WHERE status='active' AND target_min=5 AND target_max=10 AND max_attempts=50").run();
+  // Normalize any in-progress batch to the current daily 5–10 Shorts target.
+  await db.prepare("UPDATE render_batches SET target_min=5,target_max=10,max_attempts=100,updated_at=CURRENT_TIMESTAMP WHERE status='active' AND (target_min<>5 OR target_max<>10 OR max_attempts<>100)").run();
  await ensureColumn(db,"jobs","youtube_url","TEXT");
  await ensureColumn(db,"jobs","youtube_status","TEXT DEFAULT 'not_configured'");
  await ensureColumn(db,"jobs","render_attempts","INTEGER NOT NULL DEFAULT 0");
