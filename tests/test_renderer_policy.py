@@ -46,7 +46,7 @@ class RendererPolicyTests(unittest.TestCase):
             "frame_motion_mean": 3.4, "active_motion_ratio": 0.55, "max_static_seconds": 2.0
         }
         with tempfile.TemporaryDirectory() as work:
-            review = render.vision_review("unused.mp4", Path(work), metrics, "GTA 6 explosive gameplay action")
+            review = render.vision_review("unused.mp4", Path(work), metrics, "GTA 6 explosive police chase")
         self.assertTrue(review["status"] == "passed")
         self.assertTrue(any("quiet portions detected" in reason for reason in review["reasons"]))
 
