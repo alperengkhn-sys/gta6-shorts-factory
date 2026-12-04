@@ -98,8 +98,13 @@ def main():
 
     with ZipFile(output) as archive:
         names = archive.namelist()
-        forbidden = ("/src/", "/test/", "/scripts/", "/node_modules/", ".env", ".map")
-        leaked = [name for name in names if any(token in name for token in forbidden)]
+        forbidden = ("/src/", "/test/", "/scripts/", "/node_modules/", ".map")
+        leaked = [
+            name for name in names
+            if any(token in name for token in forbidden)
+            or Path(name).name == ".env"
+            or (Path(name).name.startswith(".env.") and Path(name).name != ".env.example")
+        ]
         if leaked:
             raise RuntimeError("Customer ZIP contains forbidden development/source files: " + ", ".join(leaked))
         required = [
