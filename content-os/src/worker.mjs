@@ -1,0 +1,191 @@
+import { Worker } from "bullmq";
+import Redis from "ioredis";
+import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdir, readdir, stat, readFile } from "node:fs/promises";
+import { join, basename } from "node:path";
+import { createReadStream } from "node:fs";
+import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { pool, initDb } from "./db.mjs";
+import { decryptSecret } from "./security.mjs";
+import { discoverWithConnector } from "./connectors/runner.mjs";
+import { scoreContent, stableContentKey } from "./pipeline/engine.mjs";
+import { publishToPlatform } from "./publishing/index.mjs";
+
+const execFileAsync = promisify(execFile);
+const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
+const queueName = "vi-rush-content-os";
+const s3 = new S3Client({
+  region: process.env.S3_REGION || "auto",
+  endpoint: process.env.S3_ENDPOINT || undefined,
+  credentials: process.env.S3_ACCESS_KEY_ID ? {
+    accessKeyId: process.env.S3_ACCESS_KEY_ID,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY || ""
+  } : undefined,
+  forcePathStyle: Boolean(process.env.S3_ENDPOINT)
+});
+
+function parseCipher(cipher) {
+  if (!cipher) return {};
+  return JSON.parse(decryptSecret(cipher));
+}
+
+async function updateJob(id, patch) {
+  const sets = [];
+  const values = [];
+  let index = 1;
+  for (const [key, value] of Object.entries(patch)) {
+    sets.push(key + "=$" + index++);
+    values.push(value);
+  }
+  values.push(id);
+  await pool.query("UPDATE jobs SET " + sets.join(",") + ",updated_at=NOW() WHERE id=$" + index, values);
+}
+
+async function discoverConnector(job) {
+  const result = await pool.query("SELECT * FROM connectors WHERE id=$1 AND workspace_id=$2", [job.connectorId, job.workspaceId]);
+  const connector = result.rows[0];
+  if (!connector) throw new Error("Source connector no longer exists.");
+  const credentials = parseCipher(connector.credentials_cipher);
+  const items = await discoverWithConnector({
+    id: connector.id, type: connector.type, config: connector.config
+  }, credentials);
+  let inserted = 0;
+  for (const item of items) {
+    if (!item.sourceUrl) continue;
+    const externalId = String(item.externalId || item.sourceUrl).slice(0, 500);
+    const provider = String(item.provider || connector.type).slice(0, 40);
+    const itemId = randomUUID();
+    const result = await pool.query(`
+      INSERT INTO content_items(id,workspace_id,connector_id,external_id,provider,title,description,source_url,media_url,creator_name,published_at,duration_seconds,rights_status,metadata)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending',$13::jsonb)
+      ON CONFLICT(provider,external_id) DO NOTHING
+      RETURNING id
+    `, [
+      itemId, connector.workspace_id, connector.id, externalId, provider,
+      item.title || "Untitled source", item.description || "", item.sourceUrl,
+      item.mediaUrl || "", item.creatorName || "", item.publishedAt || null,
+      item.durationSeconds || null, JSON.stringify(item.metadata || {})
+    ]);
+    if (result.rowCount) inserted += 1;
+  }
+  await pool.query("UPDATE connectors SET status='connected',last_sync_at=NOW(),last_error=NULL WHERE id=$1", [connector.id]);
+  return { scanned: items.length, inserted };
+}
+
+async function analyzeItem(job) {
+  const result = await pool.query("SELECT * FROM content_items WHERE id=$1 AND workspace_id=$2", [job.itemId, job.workspaceId]);
+  const item = result.rows[0];
+  if (!item) throw new Error("Content item not found.");
+  const score = scoreContent({
+    title: item.title, description: item.description,
+    durationSeconds: Number(item.duration_seconds || 0),
+    hasSpeech: Boolean(item.metadata?.hasSpeech),
+    hasClearEvent: Boolean(item.metadata?.hasClearEvent),
+    isDuplicate: false
+  });
+  await pool.query("UPDATE content_items SET score=$1,updated_at=NOW() WHERE id=$2", [score, item.id]);
+  return { score, rightsStatus: item.rights_status, note: "Metadata scoring only; rights approval is still required before media rendering." };
+}
+
+async function renderItem(job) {
+  const result = await pool.query("SELECT * FROM content_items WHERE id=$1 AND workspace_id=$2", [job.itemId, job.workspaceId]);
+  const item = result.rows[0];
+  if (!item) throw new Error("Content item not found.");
+  if (item.rights_status !== "cleared" || !item.rights_evidence) throw new Error("Rendering blocked: rights evidence has not been recorded.");
+  if (!process.env.S3_BUCKET || !process.env.S3_PUBLIC_BASE_URL || !process.env.S3_ACCESS_KEY_ID || !process.env.S3_SECRET_ACCESS_KEY) {
+    throw new Error("S3-compatible media storage is not configured.");
+  }
+  const workdir = join("/app/tmp", job.id);
+  await mkdir(workdir, { recursive: true });
+  await updateJob(job.id, { status: "active", stage: "downloading", progress: 10, started_at: new Date() });
+  const outputTemplate = join(workdir, "source.%(ext)s");
+  await execFileAsync("yt-dlp", ["--no-playlist", "--no-progress", "--restrict-filenames", "-f", "bv*+ba/b", "--merge-output-format", "mp4", "-o", outputTemplate, item.source_url], { timeout: 12 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
+  const files = (await readdir(workdir)).filter(name => name.startsWith("source.") && !name.endsWith(".part"));
+  if (!files.length) throw new Error("Source downloader did not create a media file.");
+  const sourcePath = join(workdir, files[0]);
+  const sourceStats = await stat(sourcePath);
+  if (sourceStats.size < 100000) throw new Error("Downloaded source is unexpectedly small.");
+  const renderedPath = join(workdir, "vertical.mp4");
+  await updateJob(job.id, { stage: "rendering", progress: 35 });
+  await execFileAsync("ffmpeg", [
+    "-y", "-i", sourcePath, "-vf",
+    "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1",
+    "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium",
+    "-crf", "21", "-pix_fmt", "yuv420p", "-r", "30",
+    "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart",
+    "-max_muxing_queue_size", "2048", renderedPath
+  ], { timeout: 15 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
+  const rendered = await stat(renderedPath);
+  if (rendered.size < 100000) throw new Error("Rendered MP4 failed output validation.");
+  await updateJob(job.id, { stage: "uploading_asset", progress: 75 });
+  const key = "renders/" + item.workspace_id + "/" + item.id + "/" + job.id + ".mp4";
+  await s3.send(new PutObjectCommand({
+    Bucket: process.env.S3_BUCKET, Key: key, Body: createReadStream(renderedPath),
+    ContentLength: rendered.size, ContentType: "video/mp4",
+    CacheControl: "public, max-age=31536000, immutable"
+  }));
+  const publicUrl = process.env.S3_PUBLIC_BASE_URL.replace(/\/$/, "") + "/" + key;
+  await pool.query(
+    "INSERT INTO media_assets(id,content_item_id,asset_type,storage_key,public_url,mime_type,size_bytes,metadata) VALUES($1,$2,'vertical_mp4',$3,$4,'video/mp4',$5,$6::jsonb)",
+    [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ width:1080,height:1920,videoCodec:"h264",audioCodec:"aac",rightsEvidence:item.rights_evidence })]
+  );
+  await pool.query("UPDATE content_items SET status='ready',updated_at=NOW() WHERE id=$1", [item.id]);
+  return { publicUrl, sizeBytes: rendered.size, output: renderedPath };
+}
+
+async function publishItem(job) {
+  const itemResult = await pool.query("SELECT * FROM content_items WHERE id=$1 AND workspace_id=$2", [job.itemId, job.workspaceId]);
+  const item = itemResult.rows[0];
+  if (!item || item.rights_status !== "cleared" || !item.rights_evidence) throw new Error("Publication blocked: cleared rights evidence is required.");
+  const assetResult = await pool.query("SELECT * FROM media_assets WHERE content_item_id=$1 AND asset_type='vertical_mp4' ORDER BY created_at DESC LIMIT 1", [item.id]);
+  const asset = assetResult.rows[0];
+  if (!asset?.public_url) throw new Error("A public rendered MP4 is required before publication.");
+  const destinationResult = await pool.query("SELECT * FROM destinations WHERE id=$1 AND workspace_id=$2", [job.destinationId, job.workspaceId]);
+  const destination = destinationResult.rows[0];
+  if (!destination) throw new Error("Publishing destination not found.");
+  const credentials = parseCipher(destination.credentials_cipher);
+  const payload = {
+    filePath: job.output?.localFilePath || "",
+    videoUrl: asset.public_url,
+    title: job.output?.title || item.title,
+    description: job.output?.description || item.description,
+    caption: (job.output?.title || item.title) + "\n\n" + (job.output?.description || item.description),
+    tags: job.output?.tags || [],
+    privacy: destination.config?.privacy || "private",
+    privacyLevel: destination.config?.privacy_level || "SELF_ONLY",
+    isAigc: Boolean(job.output?.isAigc),
+    userConsent: job.output?.userConsent === true,
+    credentials
+  };
+  const result = await publishToPlatform(destination.platform, payload, process.env);
+  await pool.query(
+    "INSERT INTO publish_results(id,content_item_id,destination_id,platform,status,external_id,public_url) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(content_item_id,destination_id) DO UPDATE SET status=EXCLUDED.status,external_id=EXCLUDED.external_id,public_url=EXCLUDED.public_url,error=NULL,created_at=NOW()",
+    [randomUUID(), item.id, destination.id, destination.platform, result.status, result.externalId || null, result.url || null]
+  );
+  return result;
+}
+
+await initDb();
+const worker = new Worker(queueName, async task => {
+  const job = task.data;
+  try {
+    await updateJob(job.jobId, { status: "active", stage: task.name, progress: 5, started_at: new Date() });
+    let output;
+    if (task.name === "sync_connector") output = await discoverConnector(job);
+    else if (task.name === "analyze_item") output = await analyzeItem(job);
+    else if (task.name === "render_item") output = await renderItem(job);
+    else if (task.name === "publish_item") output = await publishItem(job);
+    else throw new Error("Unknown Content OS job type: " + task.name);
+    await updateJob(job.jobId, { status: "completed", stage: "completed", progress: 100, output: JSON.stringify(output), completed_at: new Date(), error: null });
+    return output;
+  } catch (error) {
+    await updateJob(job.jobId, { status: "failed", stage: "failed", error: String(error.message || error).slice(0, 2000), completed_at: new Date() });
+    throw error;
+  }
+}, { connection: redis, concurrency: Number(process.env.WORKER_CONCURRENCY || 2), lockDuration: 20 * 60 * 1000 });
+
+worker.on("completed", task => console.log(JSON.stringify({ level:"info", event:"job_completed", jobId:task.id })));
+worker.on("failed", (task, error) => console.error(JSON.stringify({ level:"error", event:"job_failed", jobId:task?.id, error:String(error.message || error) })));
+console.log("VI RUSH Content OS worker listening on queue " + queueName);
