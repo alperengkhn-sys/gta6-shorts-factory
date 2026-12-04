@@ -95,8 +95,8 @@ def verify_target_channel(access_token, granted_scopes):
     return target
 
 
-def verify_current_render_permissions():
-    """Recheck live creator/game/audio rights immediately before videos.insert."""
+def verify_render_source_identity():
+    """Recheck the GTA VI Twitch source and small-creator policy immediately before upload."""
     required = {
         "RENDER_WEBHOOK_SECRET": os.environ.get("RENDER_WEBHOOK_SECRET", "").strip(),
         "JOB_ID": os.environ.get("RENDER_JOB_ID", "").strip(),
@@ -107,12 +107,12 @@ def verify_current_render_permissions():
     }
     missing = [name for name, value in required.items() if not value]
     if missing:
-        raise RuntimeError("RIGHTS_REVALIDATION_FAILED: missing render identity fields: " + ", ".join(missing))
+        raise RuntimeError("SOURCE_REVALIDATION_FAILED: missing render identity fields: " + ", ".join(missing))
     try:
         attempt = int(required["RENDER_ATTEMPT"])
         max_seconds = float(required["MAX_SOURCE_SECONDS"])
     except ValueError as exc:
-        raise RuntimeError("RIGHTS_REVALIDATION_FAILED: invalid attempt or source-duration value.") from exc
+        raise RuntimeError("SOURCE_REVALIDATION_FAILED: invalid attempt or source-duration value.") from exc
     payload = json.dumps({
         "job_id": required["JOB_ID"],
         "render_attempt": attempt,
@@ -121,7 +121,7 @@ def verify_current_render_permissions():
         "broadcaster_id": required["BROADCASTER_ID"],
     }).encode("utf-8")
     _, _, raw = request(
-        "https://gta6-shorts-engine.alperen-gkhn.workers.dev/api/render/permission-check",
+        "https://gta6-shorts-engine.alperen-gkhn.workers.dev/api/render/source-check",
         payload,
         {
             "Content-Type": "application/json",
@@ -130,12 +130,12 @@ def verify_current_render_permissions():
         "POST",
     )
     result = json.loads(raw)
-    if result.get("ok") is not True or result.get("rights_revalidated") is not True:
+    if result.get("ok") is not True or result.get("source_revalidated") is not True:
         raise RuntimeError(
-            "RIGHTS_REVALIDATION_FAILED: " + str(result.get("error") or "Worker did not confirm current rights.")
+            "SOURCE_REVALIDATION_FAILED: " + str(result.get("error") or "Worker did not confirm current rights.")
         )
     print(
-        "YOUTUBE_LIVE_RIGHTS_VERIFIED: broadcaster="
+        "YOUTUBE_SOURCE_POLICY_VERIFIED: broadcaster="
         + str(result.get("broadcaster_id") or "")
         + " max_source_seconds="
         + str(result.get("max_source_seconds") or ""),
@@ -299,7 +299,7 @@ def main():
     verify_target_channel(access_token, granted_scopes)
     # The workflow step provides an early guard; this second check is intentionally
     # inside the uploader, immediately before any public YouTube insert request.
-    verify_current_render_permissions()
+    verify_render_source_identity()
 
     title = os.environ.get("SHORT_TITLE", "GTA 6 Short").strip()[:100]
     description = os.environ.get(
