@@ -250,7 +250,7 @@ async function route(req, res) {
     const result=await pool.query("INSERT INTO workspaces(id,name,slug) VALUES($1,$2,$3) RETURNING id,name,slug,created_at",[id,name,slug]);
     return sendJson(res,201,{workspace:result.rows[0]});
   }
-  const removeWorkspace=path.match(/^\\/api\\/v1\\/workspaces\\/([0-9a-f-]+)$/i);
+  const removeWorkspace=path.match(/^\/api\/v1\/workspaces\/([0-9a-f-]+)$/i);
   if(method==="DELETE"&&removeWorkspace){
     requireFeature(license,"client_workspaces");
     if(removeWorkspace[1]===defaultWorkspaceId)return sendJson(res,400,{error:"The default workspace cannot be deleted."});
@@ -311,7 +311,7 @@ async function route(req, res) {
     return sendJson(res, 201, { brand:result.rows[0] });
   }
 
-  const watermarkMatch = path.match(/^\\/api\\/v1\\/brands\\/([0-9a-f-]+)\\/watermark$/i);
+  const watermarkMatch = path.match(/^\/api\/v1\/brands\/([0-9a-f-]+)\/watermark$/i);
   if (method === "POST" && watermarkMatch) {
     requireFeature(license, "brand_watermark");
     const brand = await pool.query("SELECT id,settings FROM brands WHERE id=$1 AND workspace_id=$2", [watermarkMatch[1],workspaceId]);
@@ -464,7 +464,7 @@ async function route(req, res) {
     );
     return sendJson(res, result.rowCount ? 200 : 404, result.rowCount ? { item:result.rows[0] } : { error:"Item not found." });
   }
-  const feedbackMatch = path.match(/^\\/api\\/v1\\/items\\/([0-9a-f-]+)\\/feedback$/i);
+  const feedbackMatch = path.match(/^\/api\/v1\/items\/([0-9a-f-]+)\/feedback$/i);
   if (method === "POST" && feedbackMatch) {
     requireFeature(license,"learning_feedback");
     const body=await readBody(req);
