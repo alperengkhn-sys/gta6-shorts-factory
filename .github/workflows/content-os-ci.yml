@@ -32,8 +32,18 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     env:
       DATABASE_URL: postgresql://contentos:contentos-test-password@localhost:5432/contentos
+      REDIS_URL: redis://localhost:6379/0
     defaults:
       run:
         working-directory: content-os
@@ -64,6 +74,50 @@ jobs:
 
       - name: Build container image
         run: docker build -t vi-rush-content-os:ci .
+
+      - name: Container runtime smoke test
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker rm -f vrcos-api-smoke vrcos-worker-smoke >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          KEY="AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+          docker run -d --name vrcos-api-smoke --network host \
+            -e PORT=8787 \
+            -e ADMIN_PASSWORD=contentos-ci-admin \
+            -e ENCRYPTION_KEY="$KEY" \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e REDIS_URL="$REDIS_URL" \
+            -v /etc/machine-id:/host-machine-id:ro \
+            vi-rush-content-os:ci
+          docker run -d --name vrcos-worker-smoke --network host \
+            -e ADMIN_PASSWORD=contentos-ci-admin \
+            -e ENCRYPTION_KEY="$KEY" \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e REDIS_URL="$REDIS_URL" \
+            -e LICENSE_SERVER_URL=https://gta6-shorts-engine.alperen-gkhn.workers.dev \
+            -v /etc/machine-id:/host-machine-id:ro \
+            vi-rush-content-os:ci node dist/worker.mjs
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8787/api/v1/health > /tmp/vrcos-health.json; then
+              break
+            fi
+            sleep 2
+          done
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          health=json.loads(Path("/tmp/vrcos-health.json").read_text())
+          assert health.get("ok") is True, health
+          assert health.get("product") == "VI RUSH Content OS", health
+          PY
+          bad_status=$(curl --silent --output /dev/null --write-out "%{http_code}" -H "Content-Type: application/json" -d '{"password":"wrong"}' http://127.0.0.1:8787/api/v1/auth/login)
+          test "$bad_status" = "401"
+          good_status=$(curl --silent --output /tmp/vrcos-login.json --write-out "%{http_code}" -H "Content-Type: application/json" -d '{"password":"contentos-ci-admin"}' http://127.0.0.1:8787/api/v1/auth/login)
+          test "$good_status" = "200"
+          docker logs vrcos-worker-smoke 2>&1 | grep -q "worker listening"
+          echo "API health, login rejection/acceptance, PostgreSQL, Redis and background worker smoke tests passed."
 
       - name: Build customer ZIP
         run: python3 scripts/build_zip.py
