@@ -261,12 +261,12 @@ class RendererHelpersTest(unittest.TestCase):
         self.assertEqual(duration, 30.0)
         self.assertEqual(removed, 0)
 
-    def test_video_filter_adds_like_subscribe_notification_cta_on_last_five_seconds(self):
-        from pathlib import Path
-        assets = [(Path("subscribe.png"), "390:-1", "0", "0", "ending")]
-        filter_graph, _ = video_filter(50, assets)
-        self.assertIn("LIKE  •  SUBSCRIBE  •  TURN ON NOTIFICATIONS", filter_graph)
-        self.assertIn("between(t,45.000,50.000)", filter_graph)
+    def test_video_filter_keeps_gameplay_until_the_last_frame_without_generic_cta(self):
+        filter_graph, _ = video_filter(50, [])
+        self.assertNotIn("LIKE", filter_graph)
+        self.assertNotIn("SUBSCRIBE", filter_graph)
+        self.assertNotIn("TURN ON NOTIFICATIONS", filter_graph)
+        self.assertNotIn("outro", filter_graph)
 
     def test_rejects_local_and_private_network_hosts(self):
         for url in (
