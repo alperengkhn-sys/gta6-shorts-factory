@@ -20,6 +20,8 @@ on:
       - 'tests/test_permission_attestation.py'
       - '.github/workflows/backfill-published-fingerprints.yml'
       - 'src/index.js'
+      - 'src/render-rights-policy.mjs'
+      - 'tests/test_render_rights_policy.mjs'
       - 'src/youtube-seo.mjs'
       - 'tests/test_youtube_seo.mjs'
       - 'src/streamer-priority.mjs'
@@ -91,6 +93,8 @@ jobs:
         run: node --check renderer/youtube_metadata_backfill.mjs
       - name: Check license policy module syntax
         run: node --check src/license-policy.mjs
+      - name: Check live render rights policy syntax
+        run: node --check src/render-rights-policy.mjs
       - name: Test commercial license policy and activation limits
         run: node --test tests/test_license_policy.mjs
       - name: Test publish-as-many-eligible-sources batch policy
@@ -99,6 +103,8 @@ jobs:
         run: node --test tests/test_youtube_seo.mjs
       - name: Test stale publication callback recovery policy
         run: node --test tests/test_render_callback_policy.mjs
+      - name: Test rights revalidation immediately before YouTube upload
+        run: node --test tests/test_render_rights_policy.mjs
       - name: Test explicit Twitch creator profile priority
         run: node --test tests/test_streamer_priority.mjs
       - name: Test event-led source clip scoring
