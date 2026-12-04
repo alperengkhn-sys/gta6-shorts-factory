@@ -113,7 +113,18 @@ export function buildYouTubeMetadata({
     .replace(/[^\p{Script=Latin}\p{M}\p{N}\s_.-]/gu, "")
     .replace(/\s+/g, " ")
     .trim();
-  const topic = getTopic(original);
+  let topic = getTopic(original);
+  // Remove a broadcaster's reaction-style preface so the title leads with the
+  // actual clip subject instead of the streamer's name or repeated game name.
+  if (creator) {
+    const escapedCreator = creator.replace(/[.*+?^${}()|[\]\\]/g, "\\  const topic = getTopic(original);
+  const topicWords = topic.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];");
+    const creatorPreface = new RegExp(
+      "^" + escapedCreator + "\\s+(?:on|reacts? to|reacting to|talks? about|speaks? about|says|thinks|asks? about)\\s+",
+      "i"
+    );
+    topic = topic.replace(creatorPreface, "").trim();
+  }
   const topicWords = topic.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
   const highRiskTopic = HIGH_RISK_TOPIC_PATTERNS.some((pattern) => pattern.test(topic));
   const nonEnglishTitle = !isEnglishTitle(topic);
