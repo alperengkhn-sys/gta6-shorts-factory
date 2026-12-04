@@ -7,10 +7,26 @@ function readPath(object, path) {
   }, object);
 }
 
+async function oauth2Token(config, secret, fetchImpl) {
+  const tokenUrl = await assertPublicHttpsUrl(config.token_url);
+  const form = new URLSearchParams({ grant_type:"client_credentials", client_id:String(secret.client_id||""), client_secret:String(secret.client_secret||"") });
+  if (config.scope) form.set("scope",String(config.scope));
+  if (config.audience) form.set("audience",String(config.audience));
+  const response = await fetchImpl(tokenUrl,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"},body:form,redirect:"manual",signal:AbortSignal.timeout(20000)});
+  if (response.status>=300&&response.status<400) throw new Error("OAuth token redirects are blocked; use the final HTTPS token endpoint.");
+  const data=await response.json().catch(()=>({}));
+  if (!response.ok||!data.access_token) throw new Error("OAuth2 client-credentials token request failed.");
+  return String(data.access_token);
+}
+
 export async function fetchHttpJson(config, secret, fetchImpl = fetch) {
   const url = await assertPublicHttpsUrl(config.url);
   const headers = { Accept: "application/json", "User-Agent": "VI-RUSH-Content-OS/1.0" };
   if (config.auth_type === "bearer") headers.Authorization = "Bearer " + String(secret || "");
+  if (config.auth_type === "oauth2_client_credentials") {
+    const token = await oauth2Token(config, secret || {}, fetchImpl);
+    headers.Authorization = "Bearer " + token;
+  }
   if (config.auth_type === "api_key") headers[String(config.api_key_header || "X-API-Key")] = String(secret || "");
   const response = await fetchImpl(url, { method: "GET", headers, redirect: "manual", signal: AbortSignal.timeout(20000) });
   if (response.status >= 300 && response.status < 400) throw new Error("Redirects are blocked for custom API sources; use the final HTTPS endpoint.");
