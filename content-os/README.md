@@ -32,11 +32,11 @@ Kick, Google Drive and Dropbox are registered as extension points but their OAut
 - FFmpeg produces 1080×1920 H.264/AAC MP4 at 30 fps.
 - Long media is scanned for silence and the default render selects a short, higher-activity window (typically up to 55–60 seconds).
 - An optional start/duration override is available.
-- Original source audio is retained by default.
+- Original source audio is retained by default.\n- Optional Whisper-compatible speech transcription can burn word-timed karaoke captions into the video; the customer supplies the transcription API key and pays the usage cost.
 - Customer brand watermarks can be applied at render time.
 - A real render still requires valid source ownership or reuse permission evidence.
 
-The current segment selector is an audio-activity heuristic, not a human-level semantic understanding of the video. Optional AI review evaluates supplied metadata (title/description/creator/duration); it does not claim to watch the video or verify events.
+The current segment selector is an audio-activity heuristic, not a human-level semantic understanding of the video. Word-level captions depend on a compatible speech-to-text provider and add API cost; captions are disabled by default. Optional AI review evaluates supplied metadata (title/description/creator/duration); it does not claim to watch the video or verify events.
 
 ### Publishing
 
@@ -66,7 +66,7 @@ Publishing is not enabled automatically when a destination is connected. You sel
 - Redis 7 / BullMQ
 - FFmpeg + yt-dlp
 - S3-compatible object storage (Cloudflare R2, AWS S3 or MinIO)
-- Optional OpenAI-compatible chat completions endpoint for metadata review
+- Optional OpenAI-compatible chat completions endpoint for metadata review and optional Whisper-compatible speech-to-text endpoint for word-timed subtitles
 - Seller-hosted Cloudflare Worker for commercial license verification
 
 The customer application is deployed separately from the seller license authority. Each buyer runs a separate Docker Compose installation and uses their own provider API credentials.
