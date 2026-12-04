@@ -316,7 +316,16 @@ async function renderItem(job) {
         : {};
       const minimumScore=Math.max(0,Math.min(100,Number(pipelineSettings.minimum_score??55)||0));
       if(job.pipelineId && pipelineSettings.auto_render===true && (videoReview.needsHumanReview || videoReview.score<minimumScore)){
-        throw new Error("AI visual review blocked automatic rendering: score "+videoReview.score+", required "+minimumScore+", human review "+(videoReview.needsHumanReview?"required":"not required")+".");
+        const reason={
+          score:videoReview.score,
+          minimumScore,
+          humanReviewRequired:videoReview.needsHumanReview
+        };
+        await pool.query(
+          "UPDATE content_items SET status='review_required',metadata=jsonb_set(COALESCE(metadata,'{}'::jsonb),'{videoReview}', $1::jsonb, true),updated_at=NOW() WHERE id=$2 AND workspace_id=$3",
+          [JSON.stringify({ ...videoReview,automaticRenderBlocked:true,reason }),item.id,item.workspace_id]
+        );
+        return { skipped:true,reason:"visual_quality_gate",videoReview };
       }
       const start=Math.max(0,Math.min(Math.max(0,sourceDuration-1),videoReview.startSeconds));
       const duration=Math.max(1,Math.min(maxDuration,videoReview.durationSeconds,sourceDuration-start));
