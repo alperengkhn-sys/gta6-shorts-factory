@@ -18,6 +18,22 @@ permissions:
 jobs:
   validate-and-package:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: contentos
+          POSTGRES_USER: contentos
+          POSTGRES_PASSWORD: contentos-test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U contentos -d contentos"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://contentos:contentos-test-password@localhost:5432/contentos
     defaults:
       run:
         working-directory: content-os
