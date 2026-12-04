@@ -125,7 +125,7 @@ class PermissionAttestationTests(unittest.TestCase):
     def test_rejects_time_limit_outside_supported_render_range(self):
         invalid = {**self.fields, "max_source_seconds": "180"}
         signature = make_permission_signature(self.secret, **invalid)
-        with self.assertRaisesRegex(ValueError, "25–175"):
+        with self.assertRaisesRegex(ValueError, "25–80"):
             verify_permission_attestation(
                 secret=self.secret,
                 signature=signature,
@@ -138,7 +138,7 @@ class PermissionAttestationTests(unittest.TestCase):
             verify_permission_attestation(
                 secret=self.secret,
                 signature=self.signature,
-                max_source_seconds="90",
+                max_source_seconds="59",
                 now=dt.datetime(2026, 11, 26, tzinfo=dt.timezone.utc),
                 **{k: v for k, v in self.fields.items() if k != "max_source_seconds"},
             )
