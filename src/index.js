@@ -1,4 +1,5 @@
 import { isSelfDeclaredWomanProfile, GTA6_DISCOVERY_CHANNEL_LOGINS, GTA6_DISCOVERY_CLIP_IDS, isExcludedHighProfileGta6Channel, isSmallCreatorProfile, isSmallCreatorLiveChannel, isWithinDiscoveryReachLimit, MAX_SMALL_CREATOR_FOLLOWERS, MAX_SMALL_CREATOR_LIVE_VIEWERS, MAX_SMALL_CREATOR_PROFILE_CHECKS, MAX_SMALL_CREATOR_CLIP_FETCHES, MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE, MAX_DISCOVERY_CLIP_VIEWS } from "./streamer-priority.mjs";
+import { scoreClip } from "./clip-scoring.mjs";
 import { buildYouTubeMetadata } from "./youtube-seo.mjs";
 import { LICENSE_PRODUCT_CODE, licenseState, canAllocateActivation } from "./license-policy.mjs";
 import { canAcceptRenderCallback, isRecoveredStaleJob } from "./render-callback-policy.mjs";
@@ -12,18 +13,18 @@ import {
   batchCompletionStatus
 } from "./render-batch-policy.mjs";
 
-const VERSION = "GTA6-FACTORY-7.11-SMALL-CREATOR-RETENTION";
+const VERSION = "GTA6-FACTORY-7.12-EVENT-LED-SHORTS";
 // Production is started only by the once-daily Worker cron.
 const MIN_AUTOMATIC_PUBLISHES_PER_CYCLE = MIN_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_RENDERS_PER_CYCLE = MAX_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_ATTEMPTS_PER_CYCLE = MAX_BATCH_ATTEMPTS;
 
 const HTML = String.raw`<!doctype html>
-<title>GTA6 Shorts Factory 7.9</title>
+<title>GTA6 Shorts Factory 7.12</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b0d12;color:#e8eaf0;font:14px Arial}main{max-width:1150px;margin:30px auto;padding:0 16px}h1{font-size:27px}h2{font-size:18px;margin-top:25px}.panel{background:#141923;border:1px solid #293243;border-radius:12px;padding:18px;margin:14px 0}.muted{color:#9299a8}button{background:#8b5cf6;color:white;border:0;padding:11px 15px;border-radius:7px;cursor:pointer;margin:4px;font-weight:bold}.secondary{background:#30394a}input{background:#0d1119;border:1px solid #343d4d;color:white;padding:11px;border-radius:7px;width:100%;margin:7px 0}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.stat{background:#0e131d;padding:15px;border-radius:9px}.stat strong{display:block;font-size:26px;margin-top:8px}.notice{background:#202b3a;padding:12px;border-radius:8px;margin-top:12px;white-space:pre-wrap}.hidden{display:none}.status-ok{color:#86efac;font-weight:bold}.status-warn{color:#facc15;font-weight:bold}.status-bad{color:#f87171;font-weight:bold}.mini{font-size:12px;color:#9aa3b2}.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid #293140;vertical-align:top}th{color:#aeb8ca}textarea{width:100%;min-height:300px;background:#0d1119;color:white;border:1px solid #343d4d;padding:10px;border-radius:7px;line-height:1.5}a{color:#b69aff}.detail-box{background:#0e131d;border:1px solid #30394a;border-radius:9px;padding:15px;margin-top:12px}.detail-box h3{margin-top:0}.view-button{background:#30394a}.button-link{display:inline-block;background:#166534;color:white;text-decoration:none;padding:8px 11px;border-radius:7px;font-weight:600;font-size:13px}.draft-select{width:18px;height:18px;accent-color:#8b5cf6}
 </style></head><body><main>
-<h1>GTA6 SHORTS FACTORY</h1><div class="muted">GTA6-FACTORY-7.9 · Live Small-Creator Twitch Discovery · Rights-Gated Shorts Render · Public YouTube Publishing</div>
+<h1>GTA6 SHORTS FACTORY</h1><div class="muted">GTA6-FACTORY-7.12 · Live Small-Creator Twitch Discovery · Rights-Gated Shorts Render · Public YouTube Publishing</div>
 <section id="login" class="panel hidden"><h2>Panel girişi</h2><input id="password" type="password" placeholder="APP_PASSWORD"><button id="loginBtn">Giriş yap</button><div id="loginMsg" class="notice hidden"></div></section>
 <div id="app" class="hidden">
 <section class="panel" id="quickClipPanel" style="border:2px solid #16a34a;background:#102019;padding:22px"><h2 style="margin-top:0">TWITCH KLİBİNİ FABRİKAYA GÖNDER</h2><p class="muted">Fabrika GTA VI kliplerini Twitch'te otomatik keşfeder ve 9:16 Shorts'a dönüştürür. Otomatik public yayın açıktır; ancak yalnızca yayıncı yeniden kullanım izni, oyun görüntüsü ve ses/müzik hakları doğrulanmış kaynaklar yüklenir. Video başına onay gerekmez; izinli kaynak yoksa yayın yapılmaz.</p><input id="quickClipUrl" type="url" placeholder="https://www.twitch.tv/.../clip/..."><button id="quickClipProduce" style="width:100%;padding:15px;font-size:15px;background:#16a34a">FABRİKAYA GÖNDER VE YAYINLA</button><div id="quickClipResult" class="notice hidden"></div><div id="quickClipDownloadStatus" class="notice">MP4, ZIP ve YouTube bağlantısı burada gösterilecek.</div></section>
@@ -429,16 +430,6 @@ async function verifyInstalledCommercialLicense(env){
 
 async function readBody(request){try{return await request.json()}catch{return {}}}
 function isGta6Relevant(title){const t=String(title||"").toLowerCase();if(/\b(gta\s*v|gta\s*5|gta\s*online|grand theft auto v|grand theft auto online)\b/.test(t))return false;if(/\b(fortnite|counter[\s-]?strike|cs2|valorant|minecraft|roblox|apex legends|call of duty|warzone)\b/.test(t))return false;return /\b(gta\s*6|gta\s*vi|grand theft auto vi|grand theft auto 6)\b/.test(t);}
-function scoreClip(title,views,duration){
- const t=String(title||"").toLowerCase(),v=Math.max(0,Number(views)||0),d=Math.max(0,Number(duration)||0);
- const strong=["insane","unbelievable","unexpected","shocking","wild","crazy","hilarious","funniest","funny","fails","fail","crash","collision","police","wanted","chase","arrest","fight","shootout","explosion","heist","robbery","secret","hidden","easter egg","rare","first","reaction","streamer reaction","npc","glitch","bug","physics","ragdoll","road rage","race","racing","drift","vehicle","car meet","new feature","update","discovery","strange","weird","ambush","escape","surprise","relationship","dating","girlfriend","boyfriend","romance","strip club","stripper","nightclub","club","bikini","swimsuit","underwear","hot tub","dance","dancing","adult","spicy","suggestive"];
- const mundane=["just running","running around","walking around","random driving","driving around","nothing happens","testing graphics"];
- const hookCount=strong.reduce((n,w)=>n+(t.includes(w)?1:0),0),mundanePenalty=mundane.some(w=>t.includes(w))?28:0;
- const relevance=25,hook=Math.min(40,hookCount*12),viewScore=v>=100000?20:v>=25000?16:v>=10000?12:v>=3000?8:v>=1000?4:0;
- const format=d>=25?22:0;
- const score=Math.max(0,Math.min(100,relevance+hook+viewScore+format-mundanePenalty));
- return{score,relevance_score:relevance,hook_score:hook,format_score:Math.min(25,format+viewScore),score_reason:"GTA VI category, standout event/mature-scene signals, view traction, Shorts duration and low-value-content penalty."};
-}
 async function analyzeSource(db,source,views=0,duration=30){const s=scoreClip(source.title,views,duration);await db.prepare(`INSERT INTO clip_analysis(source_id,score,relevance_score,hook_score,format_score,score_reason,analyzed_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(source_id) DO UPDATE SET score=CASE WHEN media_quality_score IS NOT NULL THEN ROUND(excluded.score*0.8+media_quality_score*0.2) ELSE excluded.score END,relevance_score=excluded.relevance_score,hook_score=excluded.hook_score,format_score=excluded.format_score,score_reason=excluded.score_reason,analyzed_at=CURRENT_TIMESTAMP`).bind(source.id,s.score,s.relevance_score,s.hook_score,s.format_score,s.score_reason).run();}
 async function deriveTokenKey(env){const material=String(env.APP_PASSWORD||"")+"|"+String(env.TWITCH_CLIENT_SECRET||"")+"|gta6-twitch-token-v1",digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(material));return crypto.subtle.importKey("raw",digest,{name:"AES-GCM"},false,["encrypt","decrypt"]);}
 function bytesToB64(bytes){let s="";for(const b of bytes)s+=String.fromCharCode(b);return btoa(s);}
@@ -945,9 +936,6 @@ async function dispatchRender(db,env,draftId,evidenceReference,authorizationConf
  const voiceoverText=extractNarration(row.script);
  
  const draftTitle=String(row.draft_title||row.source_title||"GTA 6 Short").slice(0,90);
- const hookMatch=String(row.script||"").match(/HOOK \/ OPENING:\s*([^\n]+)/i);
- const hookText=hookMatch?String(hookMatch[1]).trim().slice(0,100):String(row.source_title||draftTitle).slice(0,100);
- 
  const maxSourceSeconds=Math.max(25,Math.min(175,Number(row.max_source_seconds)||120));
  const nextRenderAttempt=String(Number(row.render_attempts||0)+1);
  // Public Twitch clip pages are the normal download path (yt-dlp in the renderer).
@@ -958,10 +946,12 @@ async function dispatchRender(db,env,draftId,evidenceReference,authorizationConf
  const original=String(row.source_title||row.draft_title||"GTA 6 moment").replace(/\s+/g," ").trim().slice(0,180);
  const angleMatch=String(row.script||"").match(/EDITORIAL ANGLE:\s*([a-z_]+)/i);
  const angle=angleMatch?angleMatch[1].toLowerCase():"moment";
- const metadata=buildYouTubeMetadata({originalTitle:original,creatorName:row.creator_name,sourceUrl:row.source_url,angle,hook:hookText});
+ const metadata=buildYouTubeMetadata({originalTitle:original,creatorName:row.creator_name,sourceUrl:row.source_url,angle});
  if(!metadata.qualityPass)return {error:"Klip başlığı gerçek olayı yeterince tanımlamıyor; yanıltıcı/genel SEO başlığıyla yayınlanmayacak. Kaynağın gerçek konusu doğrulanmalı."};
  const title=metadata.title,description=metadata.description,tags=metadata.tags,hashtags=metadata.hashtags;
- const packageText=String(row.script||"").replace(/(PROPOSED TITLE:\s*\n)[\s\S]*?(\n\nHOOK \/ OPENING:)/,(_match,prefix,suffix)=>prefix+metadata.title+suffix);
+ const hookText=String(metadata.topic||"").replace(/[^\p{L}\p{N}\s'-]/gu," ").replace(/\s+/g," ").trim().slice(0,54).replace(/\s+\S*$/,"").trim();
+ let packageText=String(row.script||"").replace(/(PROPOSED TITLE:\s*\n)[\s\S]*?(\n\nHOOK \/ OPENING:)/,(_match,prefix,suffix)=>prefix+metadata.title+suffix);
+ packageText=packageText.replace(/(HOOK \/ OPENING:\s*\n)[^\n]*/i,(_match,prefix)=>prefix+(hookText||metadata.topic));
  
  const duplicateTitle=await db.prepare("SELECT id FROM jobs WHERE lower(COALESCE(youtube_title,''))=lower(?) AND youtube_title IS NOT NULL AND id<>? LIMIT 1").bind(title,row.job_id).first();
  if(duplicateTitle)return {error:"Bu başlık daha önce kullanılmış; aynı başlıkla ikinci Short yüklenmeyecek."};
