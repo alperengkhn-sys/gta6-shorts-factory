@@ -949,7 +949,8 @@ async function dispatchRender(db,env,draftId,evidenceReference,authorizationConf
  const metadata=buildYouTubeMetadata({originalTitle:original,creatorName:row.creator_name,sourceUrl:row.source_url,angle});
  if(!metadata.qualityPass)return {error:"Klip başlığı gerçek olayı yeterince tanımlamıyor; yanıltıcı/genel SEO başlığıyla yayınlanmayacak. Kaynağın gerçek konusu doğrulanmalı."};
  const title=metadata.title,description=metadata.description,tags=metadata.tags,hashtags=metadata.hashtags;
- const hookText=String(metadata.topic||"").replace(/[^\p{L}\p{N}\s'-]/gu," ").replace(/\s+/g," ").trim().slice(0,54).replace(/\s+\S*$/,"").trim();
+ const hookCandidate=String(metadata.topic||"").replace(/[^\p{L}\p{N}\s'-]/gu," ").replace(/\s+/g," ").trim();
+ const hookText=hookCandidate.length>54?hookCandidate.slice(0,54).replace(/\s+\S*$/,"").trim():hookCandidate;
  let packageText=String(row.script||"").replace(/(PROPOSED TITLE:\s*\n)[\s\S]*?(\n\nHOOK \/ OPENING:)/,(_match,prefix,suffix)=>prefix+metadata.title+suffix);
  packageText=packageText.replace(/(HOOK \/ OPENING:\s*\n)[^\n]*/i,(_match,prefix)=>prefix+(hookText||metadata.topic));
  
