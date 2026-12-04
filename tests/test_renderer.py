@@ -12,6 +12,8 @@ from renderer.render import (
     clean,
     split_caption,
     stamp,
+    write_caption_srt,
+    generate_source_captions,
     validate_source_url,
     video_filter,
     vision_review,
@@ -103,7 +105,7 @@ class RendererHelpersTest(unittest.TestCase):
             30.0, [], hook_text="Unexpected police chase"
         )
         self.assertIn("text='Unexpected police chase'", simple_filter)
-        self.assertIn("between(t,0,2.8)", simple_filter)
+        self.assertIn("between(t,0,1.1)", simple_filter)
         self.assertEqual(simple_inputs, [])
 
         branded_filter, branded_inputs = video_filter(
@@ -112,11 +114,37 @@ class RendererHelpersTest(unittest.TestCase):
             hook_text="Unexpected police chase",
         )
         self.assertIn("[hook]", branded_filter)
-        self.assertIn("between(t,0,2.8)", branded_filter)
+        self.assertIn("between(t,0,1.1)", branded_filter)
         self.assertIn("branding/logo.png", " ".join(branded_inputs))
         self.assertNotIn("LIKE", branded_filter)
         self.assertNotIn("SUBSCRIBE", branded_filter)
         self.assertNotIn("TURN ON NOTIFICATIONS", branded_filter)
+
+    def test_source_audio_transcript_is_written_as_readable_timed_srt(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace
+
+        with TemporaryDirectory() as directory:
+            target = Path(directory) / "captions.srt"
+            count = write_caption_srt([
+                SimpleNamespace(
+                    text="We have to get out of here right now",
+                    start=1.0, end=3.2, no_speech_prob=0.0, avg_logprob=-0.2
+                )
+            ], target, 35.0)
+            content = target.read_text(encoding="utf-8")
+        self.assertEqual(count, 1)
+        self.assertIn("00:00:01,000 --> 00:00:03,200", content)
+        self.assertIn("We have to get out of here right now", content)
+
+    def test_source_transcription_is_skipped_in_isolated_ci_render(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"RENDER_TEST_MODE": "1"}, clear=False):
+            path, report = generate_source_captions("fixture.mp4", Path("/tmp"), 45.0)
+        self.assertIsNone(path)
+        self.assertFalse(report["enabled"])
+        self.assertTrue("CI" in report["reason"])
 
     def test_production_download_uses_signed_twitch_api_mp4_url(self):
         from pathlib import Path
