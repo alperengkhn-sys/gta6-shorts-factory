@@ -34,9 +34,25 @@ test("unaudited TikTok app cannot post publicly", async () => {
     title:"Test",
     privacyLevel:"PUBLIC_TO_EVERYONE",
     userConsent:true,
+    tiktokOriginalContentConfirmed:true,
     appAudited:false,
     fetchImpl:fakeFetch,
     credentials:{access_token:"test-token",verified_url_prefix:"https://media.example.com/"}
   }),/not audited/i);
   assert.equal(initCalled,false);
+});
+
+test("TikTok Direct Post refuses content without creator ownership or explicit licensing confirmation", async () => {
+  let apiCalled=false;
+  const fakeFetch=async()=>{apiCalled=true;return new Response(JSON.stringify({data:{privacy_level_options:["SELF_ONLY"]},error:{code:"ok"}}),{status:200});};
+  await assert.rejects(()=>publishTikTok({
+    videoUrl:"https://media.example.com/video.mp4",
+    title:"Test",
+    privacyLevel:"SELF_ONLY",
+    userConsent:true,
+    tiktokOriginalContentConfirmed:false,
+    credentials:{access_token:"test-token",verified_url_prefix:"https://media.example.com/"},
+    fetchImpl:fakeFetch
+  }),/original content or content you are explicitly licensed/i);
+  assert.equal(apiCalled,false);
 });
