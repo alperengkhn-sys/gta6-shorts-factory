@@ -87,7 +87,7 @@ async function installationId() {
   try { installIdCache = (await readFile(file, "utf8")).trim(); }
   catch {
     installIdCache = randomUUID();
-    await writeFile(file, installIdCache + "\\n", { mode: 0o600 });
+    await writeFile(file, installIdCache + "\n", { mode: 0o600 });
   }
   if (!/^[0-9a-f-]{36}$/i.test(installIdCache)) throw new Error("Persisted installation ID is invalid; preserve the /app/data volume.");
   return installIdCache;
@@ -496,7 +496,8 @@ async function route(req, res) {
   const renderMatch = path.match(/^\/api\/v1\/items\/([0-9a-f-]+)\/render$/i);
   if (method === "POST" && renderMatch) {
     requireFeature(license, "video_render");
-    const renderOptions = await readBody(req);\n    const result = await pool.query("SELECT * FROM content_items WHERE id=$1 AND workspace_id=$2", [renderMatch[1],workspaceId]);
+    const renderOptions = await readBody(req);
+    const result = await pool.query("SELECT * FROM content_items WHERE id=$1 AND workspace_id=$2", [renderMatch[1],workspaceId]);
     const item = result.rows[0];
     if (!item) return sendJson(res, 404, { error:"Item not found." });
     if (item.rights_status !== "cleared" || !item.rights_evidence) return sendJson(res, 403, { error:"Rendering requires confirmed ownership/permission and a rights evidence reference." });
