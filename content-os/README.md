@@ -125,7 +125,7 @@ For production, test with private/unlisted visibility first. Only enable public 
 The connector supports:
 
 - HTTPS GET endpoint.
-- Bearer token or API-key header.
+- Bearer token, API-key header or customer-supplied OAuth2 client-credentials flow (client ID/secret, token URL, scope and audience).
 - A JSON array path such as items or data.results.
 - Configurable paths for ID, title, description, source URL, direct media URL, creator and publication date.
 - Maximum 500 records and 5 MB response size per sync.
@@ -136,7 +136,7 @@ Example configuration:
 ~~~json
 {
   "url": "https://api.example.com/videos",
-  "auth_type": "bearer",
+  "auth_type": "oauth2_client_credentials",\n  "token_url": "https://auth.example.com/oauth/token",\n  "scope": "videos.read",
   "items_path": "data.items",
   "id_path": "id",
   "title_path": "title",
@@ -149,7 +149,7 @@ Example configuration:
 }
 ~~~
 
-The custom adapter is intentionally read-only in this release. It does not execute arbitrary user code, arbitrary SQL or custom JavaScript. Private/metadata IP ranges, non-HTTPS endpoints and redirects are blocked to reduce SSRF risk.
+The custom adapter is intentionally read-only in this release. OAuth2 authorization-code / interactive end-user consent flows are not included; use client credentials for service-to-service APIs or add a future provider OAuth adapter. It does not execute arbitrary user code, arbitrary SQL or custom JavaScript. Private/metadata IP ranges, non-HTTPS endpoints and redirects are blocked to reduce SSRF risk.
 
 ## Source rights and platform compliance
 
