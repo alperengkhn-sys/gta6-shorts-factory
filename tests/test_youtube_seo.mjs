@@ -102,7 +102,11 @@ test("respects YouTube title, tag, and description limits", () => {
 });
 
 test("does not manufacture generic titles when the source title is too vague", () => {
-  for (const originalTitle of ["", "w", "fight", "shootout", "pd shootout", "best mission", "GTA 6 gameplay clip"]) {
+  for (const originalTitle of [
+    "", "w", "fight", "shootout", "pd shootout", "best mission",
+    "GTA 6 gameplay clip", "YOU HAVE TO SEE THIS GTA 6 MOMENT! 👀",
+    "UNREAL GTA 6 DRIVING MOMENT! 🚗"
+  ]) {
     const metadata = buildYouTubeMetadata({ originalTitle, creatorName: "Yugi2x" });
     assert.equal(metadata.qualityPass, false, originalTitle);
     assert.equal(metadata.title, "");
