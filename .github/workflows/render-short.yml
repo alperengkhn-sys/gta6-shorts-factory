@@ -183,13 +183,19 @@ jobs:
           if duplicate_title:
               print("Existing published Shorts title found; duplicate upload will be skipped.")
           PY
-      - name: Install media tools
+      - name: Restore English speech-caption model cache
+        if: steps.task.outputs.noop != 'true' && steps.task.outputs.test_quality_rejection != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: vi-rush-whisper-base-cpu-v1-${{ runner.os }}
+      - name: Install media tools and English speech transcription
         if: steps.task.outputs.noop != 'true' && steps.task.outputs.test_quality_rejection != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-dejavu-core
           python -m pip install --upgrade pip
-          pip install yt-dlp pillow opencv-python-headless==4.11.0.86 numpy==2.0.2 kokoro-onnx==0.6.1 soundfile==0.13.1
+          pip install yt-dlp pillow opencv-python-headless==4.11.0.86 numpy==2.0.2 kokoro-onnx==0.6.1 soundfile==0.13.1 faster-whisper
       - name: Restore cached Kokoro neural voice model
         if: steps.task.outputs.noop != 'true' && steps.task.outputs.test_quality_rejection != 'true'
         uses: actions/cache@v4
@@ -220,6 +226,8 @@ jobs:
           VOICEOVER_TEXT: ${{ inputs.voiceover_text || steps.task.outputs.voiceover_text }}
           MAX_SOURCE_SECONDS: ${{ inputs.max_source_seconds || steps.task.outputs.max_source_seconds || '175' }}
           OFFLINE_MIN_SCORE: "70"
+          VI_RUSH_WHISPER_MODEL: "base"
+          VI_RUSH_SOURCE_CAPTIONS: "true"
           TEST_QUALITY_REJECTION: ${{ steps.task.outputs.test_quality_rejection }}
         run: |
           if [ "${TEST_QUALITY_REJECTION:-false}" = "true" ]; then
