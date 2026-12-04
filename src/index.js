@@ -446,6 +446,7 @@ async function getTwitchOAuth(db,env){const row=await db.prepare("SELECT * FROM 
 async function refreshTwitchOAuth(db,env,row){const response=await fetch("https://id.twitch.tv/oauth2/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:env.TWITCH_CLIENT_ID,client_secret:env.TWITCH_CLIENT_SECRET,grant_type:"refresh_token",refresh_token:row.refresh_token})}),data=await response.json();if(!response.ok||!data.access_token||!data.refresh_token)throw new Error("Twitch refresh token geçersiz. Twitch bağlantısını yeniden kur.");const profile=await twitchUser(data.access_token,env);if(!profile)throw new Error("Twitch kullanıcı bilgisi alınamadı.");await saveTwitchOAuth(env,data,profile);return await getTwitchOAuth(db,env);}
 async function userTwitchToken(db,env){const row=await getTwitchOAuth(db,env);if(!row)return null;try{await twitchValidate(row.access_token);return row}catch(e){return await refreshTwitchOAuth(db,env,row);}}
 function extractClipSlug(sourceUrl){try{const u=new URL(sourceUrl),host=u.hostname.toLowerCase().replace(/^www\./,"");if(host==="clips.twitch.tv")return u.pathname.split("/").filter(Boolean)[0]||null;if(host!=="twitch.tv")return null;const parts=u.pathname.split("/").filter(Boolean),i=parts.findIndex(x=>x.toLowerCase()==="clip");return i>=0&&parts[i+1]&&!parts[i+2]?parts[i+1]:null}catch{return null}}
+function canonicalTwitchClipUrl(sourceUrl){const slug=extractClipSlug(String(sourceUrl||""));return slug?"https://clips.twitch.tv/"+slug:"";}
 async function countUnresolved(db){const r=await db.prepare("SELECT COUNT(*) AS n FROM sources WHERE platform='twitch' AND (twitch_clip_id IS NULL OR twitch_broadcaster_id IS NULL)").first();return Number(r?.n||0);}
 async function accessCounts(db){const r=await db.prepare("SELECT access_status,COUNT(*) AS n FROM twitch_clip_access GROUP BY access_status").all(),out={downloadable:0,unauthorized:0,not_available:0,error:0,resolved:0,unresolved:0};for(const x of(r.results||[]))if(Object.prototype.hasOwnProperty.call(out,x.access_status))out[x.access_status]+=Number(x.n||0);return out;}
 async function getDownloadStatus(db){const r=await db.prepare(`SELECT a.source_id,a.clip_id,a.broadcaster_id,a.broadcaster_name,a.access_status,CASE WHEN a.download_url IS NOT NULL AND a.download_url<>'' THEN 1 ELSE 0 END AS has_download_url,a.reason,a.checked_at,s.title,s.creator_name,s.source_url FROM twitch_clip_access a LEFT JOIN sources s ON s.id=a.source_id ORDER BY a.checked_at DESC LIMIT 500`).all();return{items:r.results||[]};}
@@ -927,7 +928,8 @@ async function dispatchRender(db,env,draftId,evidenceReference,authorizationConf
  if(String(row.twitch_broadcaster_id||"")==="936171791"||String(row.creator_name||"").trim().toLowerCase()==="yugi2x")return {error:"Bu yayıncı, VI RUSH kanalındaki 28 Kasım telif kaldırma kaydıyla ilişkili kaynak nedeniyle otomatik public yayın listesinden çıkarıldı."};
  if(!row.permission_broadcaster_id)return {error:"Bu yayıncı için YouTube yeniden kullanım, ses/müzik ve GTA VI oyun görüntüsü hakları doğrulanmış izin kaydı yok. Public Twitch URL tek başına yeniden yayın izni değildir."};
  // Editor access is not required to download public clips, but public YouTube reuse still requires a verified rights record for that broadcaster.
- if(!extractClipSlug(String(row.source_url||"")))return {error:"Yalnızca gerçek Twitch klip bağlantıları işlenebilir."};
+ const sourceUrl=canonicalTwitchClipUrl(row.source_url);
+ if(!sourceUrl)return {error:"Yalnızca gerçek Twitch klip bağlantıları işlenebilir."};
  if(!row.job_id)return {error:"Bu paket için üretim işi kaydı bulunamadı. Önce paketleri güncelle."};
  if(["processing","ready"].includes(row.job_status))return {ok:true,already_exists:true,job_id:row.job_id,status:row.job_status,output_key:row.output_key||null,last_error:row.last_error||null,message:row.job_status==="ready"?"Bu klibin MP4 üretimi tamamlanmış. İndirme bağlantısı hazır.":"Bu klip zaten render kuyruğunda. İşlem tamamlanınca indirme bağlantısı görünecek."};
  if(Number(row.render_attempts||0)>=10)return {error:"Bu iş için 10 render denemesi tamamlandı. Otomatik tekrar durduruldu."};
@@ -941,17 +943,17 @@ async function dispatchRender(db,env,draftId,evidenceReference,authorizationConf
  // Public Twitch clip pages are the normal download path (yt-dlp in the renderer).
  // Do not consume D1 reads or require a creator/editor download token for optional CDN URLs.
  const downloadUrl="";
- const permissionAttestationPayload=[row.job_id,row.source_url,row.twitch_broadcaster_id,String(maxSourceSeconds),row.permission_expires_at||"",nextRenderAttempt,downloadUrl].join("\n");
+ const permissionAttestationPayload=[row.job_id,sourceUrl,row.twitch_broadcaster_id,String(maxSourceSeconds),row.permission_expires_at||"",nextRenderAttempt,downloadUrl].join("\n");
  const permissionAttestation=await sign(permissionAttestationPayload,env.RENDER_WEBHOOK_SECRET);
  const original=String(row.source_title||row.draft_title||"GTA 6 moment").replace(/\s+/g," ").trim().slice(0,180);
  const angleMatch=String(row.script||"").match(/EDITORIAL ANGLE:\s*([a-z_]+)/i);
  const angle=angleMatch?angleMatch[1].toLowerCase():"moment";
- const metadata=buildYouTubeMetadata({originalTitle:original,creatorName:row.creator_name,sourceUrl:row.source_url,angle});
+ const metadata=buildYouTubeMetadata({originalTitle:original,creatorName:row.creator_name,sourceUrl,angle});
  if(!metadata.qualityPass)return {error:"Klip başlığı gerçek olayı yeterince tanımlamıyor; yanıltıcı/genel SEO başlığıyla yayınlanmayacak. Kaynağın gerçek konusu doğrulanmalı."};
  const title=metadata.title,description=metadata.description,tags=metadata.tags,hashtags=metadata.hashtags;
  const hookCandidate=String(metadata.topic||"").replace(/[^\p{L}\p{N}\s'-]/gu," ").replace(/\s+/g," ").trim();
  const hookText=hookCandidate.length>54?hookCandidate.slice(0,54).replace(/\s+\S*$/,"").trim():hookCandidate;
- let packageText=String(row.script||"").replace(/(PROPOSED TITLE:\s*\n)[\s\S]*?(\n\nHOOK \/ OPENING:)/,(_match,prefix,suffix)=>prefix+metadata.title+suffix);
+ let packageText=String(row.script||"").replace(String(row.source_url||""),sourceUrl).replace(/(PROPOSED TITLE:\s*\n)[\s\S]*?(\n\nHOOK \/ OPENING:)/,(_match,prefix,suffix)=>prefix+metadata.title+suffix);
  packageText=packageText.replace(/(HOOK \/ OPENING:\s*\n)[^\n]*/i,(_match,prefix)=>prefix+(hookText||metadata.topic));
  
  // Failed renders that never reached YouTube must not reserve a title forever.
@@ -966,7 +968,7 @@ async function dispatchRender(db,env,draftId,evidenceReference,authorizationConf
  }
  await db.prepare("UPDATE shorts_drafts SET status='processing',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(row.draft_id).run();
  let response;
- try{response=await fetch("https://api.github.com/repos/alperengkhn-sys/gta6-shorts-factory/actions/workflows/render-short.yml/dispatches",{method:"POST",headers:{"Authorization":"Bearer "+env.GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json","User-Agent":"GTA6-Shorts-Factory"},body:JSON.stringify({ref:"main",inputs:{source_url:row.source_url,download_url:downloadUrl,title,hook_text:hookText,description,creator_name:String(row.creator_name||"Unknown"),source_title:String(row.source_title||title),package_text:packageText,voiceover_text:voiceoverText,tags:JSON.stringify(tags),hashtags:hashtags.join(" "),max_source_seconds:String(maxSourceSeconds),broadcaster_id:String(row.twitch_broadcaster_id),permission_expires_at:String(row.permission_expires_at||""),permission_attestation:permissionAttestation,job_id:row.job_id,render_attempt:nextRenderAttempt}})});}
+ try{response=await fetch("https://api.github.com/repos/alperengkhn-sys/gta6-shorts-factory/actions/workflows/render-short.yml/dispatches",{method:"POST",headers:{"Authorization":"Bearer "+env.GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json","User-Agent":"GTA6-Shorts-Factory"},body:JSON.stringify({ref:"main",inputs:{source_url:sourceUrl,download_url:downloadUrl,title,hook_text:hookText,description,creator_name:String(row.creator_name||"Unknown"),source_title:String(row.source_title||title),package_text:packageText,voiceover_text:voiceoverText,tags:JSON.stringify(tags),hashtags:hashtags.join(" "),max_source_seconds:String(maxSourceSeconds),broadcaster_id:String(row.twitch_broadcaster_id),permission_expires_at:String(row.permission_expires_at||""),permission_attestation:permissionAttestation,job_id:row.job_id,render_attempt:nextRenderAttempt}})});}
  catch(error){const detail=String(error&&error.message||error).slice(0,1000);await db.prepare("UPDATE jobs SET status='failed',editorial_note=?,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind("GitHub dispatch network error: "+detail,detail,row.job_id).run();await db.prepare("UPDATE shorts_drafts SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(row.draft_id).run();return {error:"GitHub Actions bağlantı hatası: "+detail};}
  if(response.status!==204){
   const detail=(await response.text()).slice(0,1200);
