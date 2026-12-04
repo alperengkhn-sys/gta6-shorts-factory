@@ -334,7 +334,62 @@ async function renderItem(job) {
     [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ ...renderQuality,rightsEvidence:item.rights_evidence,local_file_path:renderedPath,segment,brandId:job.brandId||null,watermarkApplied:Boolean(watermarkPath),captionStatus })]
   );
   await pool.query("UPDATE content_items SET status='ready',updated_at=NOW() WHERE id=$1", [item.id]);
-  return { publicUrl, sizeBytes: rendered.size, output: renderedPath, segment, captionStatus, watermarkApplied:Boolean(watermarkPath) };
+
+  const automaticPublications = [];
+  if (job.pipelineId && job.licensePlan && item.rights_status === "cleared" && item.rights_evidence) {
+    const pipelineResult = await pool.query(
+      "SELECT destination_ids,settings FROM pipelines WHERE id=$1 AND workspace_id=$2",
+      [job.pipelineId,job.workspaceId]
+    );
+    const pipeline = pipelineResult.rows[0];
+    const settings = pipeline?.settings || {};
+    if (settings.auto_publish === true && settings.auto_publish_confirmed === true && Array.isArray(pipeline.destination_ids)) {
+      const destinations = await pool.query(
+        "SELECT id,platform,config FROM destinations WHERE workspace_id=$1 AND id=ANY($2::uuid[])",
+        [job.workspaceId,pipeline.destination_ids]
+      );
+      const planKey = normalizePlan(job.licensePlan);
+      for (const destination of destinations.rows) {
+        const spec = destinationById(destination.platform);
+        if (!spec || !hasFeature(planKey,spec.feature)) {
+          automaticPublications.push({ destinationId:destination.id,queued:false,reason:"plan_feature_not_available" });
+          continue;
+        }
+        if (destination.platform === "tiktok" && settings.tiktok_original_content_confirmed !== true) {
+          automaticPublications.push({ destinationId:destination.id,queued:false,reason:"tiktok_original_content_confirmation_missing" });
+          continue;
+        }
+        const queued = await createWorkerJob({
+          workspaceId:job.workspaceId,
+          pipelineId:job.pipelineId,
+          itemId:item.id,
+          type:"publish_item",
+          stage:"publishing",
+          output:{
+            destinationId:destination.id,
+            userConsent:true,
+            title:String(item.metadata?.aiReview?.title || item.title).slice(0,100),
+            description:String(item.metadata?.aiReview?.description || item.description).slice(0,4000),
+            tags:Array.isArray(item.metadata?.aiReview?.tags)?item.metadata.aiReview.tags.slice(0,30):[],
+            privacyLevel:String(destination.config?.privacy_level || "SELF_ONLY"),
+            isAigc:Boolean(settings.is_aigc),
+            tiktokOriginalContentConfirmed:destination.platform==="tiktok" && settings.tiktok_original_content_confirmed===true
+          },
+          licensePlan:job.licensePlan
+        });
+        automaticPublications.push({ destinationId:destination.id,...queued });
+      }
+    }
+  }
+  return {
+    publicUrl,
+    sizeBytes: rendered.size,
+    output: renderedPath,
+    segment,
+    captionStatus,
+    watermarkApplied:Boolean(watermarkPath),
+    automaticPublications
+  };
 }
 
 async function reservePublication(job, item, destination) {
