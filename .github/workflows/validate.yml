@@ -41,6 +41,7 @@ on:
       - 'renderer/youtube_public_inventory.py'
       - 'tests/test_youtube_analytics.py'
       - 'tests/test_youtube_public_inventory.py'
+      - 'tests/test_publication_idempotency.py'
       - 'tests/test_youtube_upload.py'
       - 'renderer/youtube_public_inventory.py'
       - 'tests/test_youtube_public_inventory.py'
@@ -117,7 +118,7 @@ jobs:
           NODE
           node --check /tmp/dashboard.js
       - name: Compile renderer scripts
-        run: python -m py_compile renderer/render.py renderer/voiceover.py renderer/visual_quality.py renderer/permission_attestation.py renderer/backfill_content_fingerprints.py renderer/youtube_upload.py renderer/platform_publishers.py renderer/youtube_analytics.py tests/test_platform_publishers.py renderer/prepare_branding.py tests/test_renderer.py tests/test_voiceover.py tests/test_permission_attestation.py tests/test_youtube_analytics.py
+        run: python -m py_compile renderer/render.py renderer/voiceover.py renderer/visual_quality.py renderer/permission_attestation.py renderer/backfill_content_fingerprints.py renderer/youtube_upload.py renderer/platform_publishers.py renderer/youtube_analytics.py tests/test_platform_publishers.py renderer/prepare_branding.py tests/test_renderer.py tests/test_voiceover.py tests/test_permission_attestation.py tests/test_youtube_analytics.py tests/test_publication_idempotency.py
       - name: Run renderer unit tests
         run: python -m unittest discover -s tests -v
       - name: Install media tools for integration render
