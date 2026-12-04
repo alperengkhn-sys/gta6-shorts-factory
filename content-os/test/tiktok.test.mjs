@@ -34,7 +34,9 @@ test("unaudited TikTok app cannot post publicly", async () => {
     title:"Test",
     privacyLevel:"PUBLIC_TO_EVERYONE",
     userConsent:true,
+    appAudited:false,
+    fetchImpl:fakeFetch,
     credentials:{access_token:"test-token",verified_url_prefix:"https://media.example.com/"}
-  },undefined,false,fakeFetch),/not audited/i);
+  }),/not audited/i);
   assert.equal(initCalled,false);
 });
