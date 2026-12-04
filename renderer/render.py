@@ -414,10 +414,12 @@ def vision_review(media, workdir, metrics=None, title=""):
         reasons.append("Short source title; footage metrics carry more weight.")
 
     score = max(0, min(100, int(score)))
-    minimum_score = int(os.environ.get("OFFLINE_MIN_SCORE", "60"))
+    minimum_score = int(os.environ.get("OFFLINE_MIN_SCORE", "70"))
     if score < minimum_score:
-        reasons.append(
-            "Editorial score below preference threshold; retained because technical media gates passed."
+        reasons.append(f"Editorial score {score}/100 is below the required {minimum_score}/100.")
+        raise RuntimeError(
+            f"Offline quality rules rejected: editorial score {score}/100 is below "
+            f"the required {minimum_score}/100; the clip is not compelling enough for publication."
         )
 
     return {
@@ -478,11 +480,10 @@ def create_brand_sting(workdir, duration=4.0):
 
 def branding_assets():
     root = Path("branding")
+    # Keep only the small, persistent channel watermark. Full-screen outros and
+    # oversized subscribe/notification graphics steal the final seconds from the clip.
     specs = [
-        ("image_50843161.jpg", "1080:1920", "0", "0", "outro"),
-        ("logo.png", "190:-1", "40", "40", "always"),
-        ("subscribe.png", "390:-1", "(W-w)/2", "H-h-130", "ending"),
-        ("notification.png", "460:-1", "(W-w)/2", "H-h-420", "ending"),
+        ("logo.png", "150:-1", "34", "34", "always"),
     ]
     return [(root / name, scale, x, y, timing) for name, scale, x, y, timing in specs if (root / name).is_file()]
 
@@ -550,14 +551,9 @@ def video_filter(duration, assets, mature=False, hook_text="", subtitle_path=Non
             "enable='between(t,0,5)'[mature]"
         )
         current = "mature"
-    parts.append(
-        f"[{current}]drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
-        "text='LIKE  •  SUBSCRIBE  •  TURN ON NOTIFICATIONS':fontcolor=white:fontsize=38:"
-        "borderw=2:bordercolor=black:box=1:boxcolor=black@0.68:boxborderw=18:"
-        "x=(w-text_w)/2:y=1160:"
-        f"enable='between(t,{max(0,duration-5):.3f},{duration:.3f})'[engagement]"
-    )
-    output_label = "engagement"
+    # Do not cover the closing gameplay with generic engagement prompts.
+    # The clip remains visible through its final frame; the channel logo stays subtle.
+    output_label = current
     if subtitle_path:
         subtitle_file = str(Path(subtitle_path).resolve()).replace("\\", "\\\\").replace(":", "\\:")
         parts.append(
@@ -712,8 +708,11 @@ def main():
         source_quality=validate_source_quality(source_duration, source_analysis.get("video", {}))
         silence_intervals=source_analysis.pop("_silence_intervals",[])
         scene_times=source_analysis.pop("_scene_change_times",[])
+        # Prefer a focused Short: retain up to 80 seconds of the strongest continuous
+        # source segment, while never exceeding the creator-authorized source limit.
+        target_source_window=min(max_source_seconds,80.0)
         highlight_start,highlight_duration,highlight_score=select_highlight_window(
-            source_duration,silence_intervals,scene_times,window=max_source_seconds
+            source_duration,silence_intervals,scene_times,window=target_source_window
         )
         selected_source=media
         if source_duration>highlight_duration:
@@ -761,7 +760,8 @@ def main():
             "start_seconds":highlight_start,
             "duration_seconds":highlight_duration,
             "activity_score":highlight_score,
-            "method":"non-silent audio + scene-change density"
+            "method":"non-silent audio + scene-change density",
+            "source_window_limit_seconds":target_source_window
         }
         analysis["vision_review"]=vision_review(media_for_render,w,analysis,title)
         analysis.pop("_silence_intervals",None)
