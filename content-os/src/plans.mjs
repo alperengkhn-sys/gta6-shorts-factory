@@ -8,20 +8,20 @@ export const PLANS = Object.freeze({
   standard: Object.freeze({
     label: "Professional",
     oneTimePriceUsd: 799,
-    limits: Object.freeze({ connectors: 5, brands: 1, pipelines: 5, destinations: 3, monthlyJobs: 1500, members: 1 }),
+    limits: Object.freeze({ workspaces: 1, connectors: 5, brands: 1, pipelines: 5, destinations: 3, monthlyJobs: 1500, members: 1 }),
     features: Object.freeze(["source_connectors", "custom_api", "rss", "twitch", "youtube_source", "video_render", "youtube_publish", "instagram_publish", "tiktok_publish", "basic_analytics", "rights_audit", "brand_watermark"])
   }),
   studio: Object.freeze({
     label: "Studio",
     oneTimePriceUsd: 1299,
-    limits: Object.freeze({ connectors: 20, brands: 5, pipelines: 25, destinations: 10, monthlyJobs: 10000, members: 5 }),
+    limits: Object.freeze({ workspaces: 1, connectors: 20, brands: 5, pipelines: 25, destinations: 10, monthlyJobs: 10000, members: 5 }),
     features: Object.freeze(["source_connectors", "custom_api", "rss", "twitch", "youtube_source", "video_render", "youtube_publish", "instagram_publish", "tiktok_publish", "learning_feedback", "multi_brand", "rights_audit", "brand_watermark"])
   }),
   agency: Object.freeze({
     label: "Agency",
     oneTimePriceUsd: 2499,
-    limits: Object.freeze({ connectors: 999999, brands: 999999, pipelines: 999999, destinations: 999999, monthlyJobs: 999999, members: 999999 }),
-    features: Object.freeze(["source_connectors", "custom_api", "rss", "twitch", "youtube_source", "video_render", "youtube_publish", "instagram_publish", "tiktok_publish", "learning_feedback", "multi_brand", "rights_audit", "brand_watermark"])
+    limits: Object.freeze({ workspaces: 25, connectors: 999999, brands: 999999, pipelines: 999999, destinations: 999999, monthlyJobs: 999999, members: 999999 }),
+    features: Object.freeze(["source_connectors", "custom_api", "rss", "twitch", "youtube_source", "video_render", "youtube_publish", "instagram_publish", "tiktok_publish", "learning_feedback", "multi_brand", "client_workspaces", "rights_audit", "brand_watermark"])
   })
 });
 
