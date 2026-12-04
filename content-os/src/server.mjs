@@ -285,12 +285,23 @@ async function route(req, res) {
     if (spec.status !== "adapter") return sendJson(res, 501, { error:"This connector is registered but its provider adapter is not included in this release.", connector:type });
     const config = body.config || {};
     const credentials = body.credentials || {};
+    const rightsEvidence = String(body.rightsEvidence || "").trim().slice(0,2000);
+    const rightsAttested = body.rightsAttestationConfirmed === true;
+    if (rightsAttested && rightsEvidence.length < 4) {
+      return sendJson(res,400,{error:"A source-level ownership/license evidence reference is required for automatic rights clearance."});
+    }
+    const storedConfig = {
+      ...config,
+      rights_attestation: rightsAttested
+        ? { confirmed:true, evidence:rightsEvidence, confirmedAt:new Date().toISOString(), confirmedBy:"local-admin" }
+        : { confirmed:false }
+    };
     const sample = await testConnector(type, config, credentials);
     const id = randomUUID();
     const encrypted = Object.keys(credentials).length ? encryptSecret(JSON.stringify(credentials)) : null;
     const result = await pool.query(
       "INSERT INTO connectors(id,workspace_id,name,type,config,credentials_cipher,status) VALUES($1,$2,$3,$4,$5::jsonb,$6,'connected') RETURNING *",
-      [id,workspaceId,safeName(body.name,spec.label),type,JSON.stringify(config),encrypted]
+      [id,workspaceId,safeName(body.name,spec.label),type,JSON.stringify(storedConfig),encrypted]
     );
     return sendJson(res, 201, { connector:connectorDto(result.rows[0]), test:{ ok:true, sampleCount:sample.length } });
   }
