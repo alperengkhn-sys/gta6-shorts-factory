@@ -617,7 +617,9 @@ async function main() {
       else res.destroy();
     }
   });
-  const scheduler = setInterval(() => scheduleDuePipelines().catch(error => console.error(JSON.stringify({level:"error",event:"scheduler_error",error:String(error.message||error)}))), 30000);\n  scheduler.unref();\n  server.listen(PORT, "0.0.0.0", () => console.log("VI RUSH Content OS API listening on " + PORT));
+  const scheduler = setInterval(() => scheduleDuePipelines().catch(error => console.error(JSON.stringify({level:"error",event:"scheduler_error",error:String(error.message||error)}))), 30000);
+  scheduler.unref();
+  server.listen(PORT, "0.0.0.0", () => console.log("VI RUSH Content OS API listening on " + PORT));
   const shutdown = async () => { clearInterval(scheduler); server.close(); await queue.close(); await redis.quit(); await pool.end(); process.exit(0); };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
