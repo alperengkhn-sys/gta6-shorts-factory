@@ -1,5 +1,5 @@
 import { isSelfDeclaredWomanProfile, GTA6_DISCOVERY_CHANNEL_LOGINS, GTA6_DISCOVERY_CLIP_IDS, isExcludedHighProfileGta6Channel, isSmallCreatorProfile, isSmallCreatorLiveChannel, isWithinDiscoveryReachLimit, MAX_SMALL_CREATOR_FOLLOWERS, MAX_SMALL_CREATOR_LIVE_VIEWERS, MAX_SMALL_CREATOR_PROFILE_CHECKS, MAX_SMALL_CREATOR_CLIP_FETCHES, MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE, MAX_DISCOVERY_CLIP_VIEWS } from "./streamer-priority.mjs";
-import { scoreClip } from "./clip-scoring.mjs";
+import { scoreClip, rankCreatorClips } from "./clip-scoring.mjs";
 import { buildYouTubeMetadata } from "./youtube-seo.mjs";
 import { LICENSE_PRODUCT_CODE, licenseState, canAllocateActivation } from "./license-policy.mjs";
 import { canAcceptRenderCallback, isRecoveredStaleJob } from "./render-callback-policy.mjs";
@@ -838,9 +838,9 @@ async function discover(db,env){
    const created=Date.parse(String(clip?.created_at||""));
    if(clip?.id&&Number.isFinite(created)&&created>=startedAt.getTime())clipsById.set(String(clip.id),clip);
   }
-  const ordered=[...clipsById.values()]
-   .filter(clip=>String(clip.game_id||"")===String(gameId))
-   .sort((a,b)=>Number(a.view_count||0)-Number(b.view_count||0));
+  const ordered=rankCreatorClips(
+   [...clipsById.values()].filter(clip=>String(clip.game_id||"")===String(gameId))
+  );
   let acceptedForCreator=0;
   for(const clip of ordered){
    if(acceptedForCreator>=MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE){
