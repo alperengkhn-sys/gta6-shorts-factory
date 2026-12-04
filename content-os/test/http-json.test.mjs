@@ -39,5 +39,5 @@ test("custom API adapter obtains a customer OAuth2 client-credentials token", as
   }, { client_id:"customer-client", client_secret:"customer-secret" }, fakeFetch);
   assert.equal(items[0].externalId,"oauth-1");
   assert.equal(calls.length,2);
-  assert.ok(calls[0].url.includes("/oauth/token"));
+  assert.equal(calls[0].url,"https://example.com/oauth/token");
 });
