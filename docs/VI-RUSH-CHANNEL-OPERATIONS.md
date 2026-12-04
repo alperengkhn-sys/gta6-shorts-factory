@@ -6,7 +6,7 @@ Bu belge, otomatik fabrikanın teknik kapılarını ve YouTube kanalındaki 53 m
 
 The channel owner has approved automatic public publishing. The account `Yugi2x` / broadcaster ID `936171791`, associated with the 28 November 2026 removal incident, is permanently excluded from the automatic publishing candidate pool. Generic and spoiler/leak/film/TV/cutscene source-title signals are rejected. This is a risk-reduction policy, not a guarantee that Content ID or a future rights-holder takedown cannot occur; streamer clips can contain third-party material that is not identifiable from Twitch metadata.
 
-**Current operating state (30 November 2026):** unattended public publishing is configured on, but the Worker dispatches only candidates that have a recorded creator reuse permission, a valid GTA VI footage-rights basis, and separate audio/music rights evidence. The current live database has zero creators satisfying that complete rule, so the automatic queue is empty; no fake approval or blanket bypass is applied. A Twitch download URL is not proof that every frame/audio segment belongs to the streamer. Generic source titles such as `w`, `fight` and `shootout` are rejected because they cannot support a truthful, differentiated SEO package.
+**Current operating state (4 December 2026):** Worker 8.0 is deployed with public YouTube publishing enabled. Each creator no longer needs an approval form or editor grant. The production queue selects verified GTA VI clips from small, non-Partner creators and runs source, duration, visual-quality, title and duplicate checks. Generic source titles such as `w`, `fight` and `shootout` are rejected because they cannot support a truthful, differentiated SEO package.
 
 Her Twitch kaynağı aşağıdaki sırayla kontrol edilir:
 
@@ -19,9 +19,7 @@ Her Twitch kaynağı aşağıdaki sırayla kontrol edilir:
 7. Başlık, açıklama, altyazı, watermark ve kapak hazırlanır.
 8. Otomatik kontrolleri geçen klip 9:16 MP4'e dönüştürülür ve YouTube'a public gönderilir.
 
-Yayıncıdan alınan izin, Rockstar/Take-Two'nun oyun görüntüsü haklarını veya videodaki üçüncü taraf müziğin lisansını otomatik olarak vermez. Twitch'in indirme/paylaşma özelliği de tek başına YouTube ve ticari kullanım için bir lisans sayılmaz.
-
-Rockstar'ın kamuya açık fan politikası genel olarak yalnızca non-commercial kullanımı kapsar. Videodan para kazanılan veya içeriğin bir ürün/hizmet tanıtımında kullanıldığı bir kanal için bu genel politika yeterli kabul edilmemelidir; yazılı yayıncı/lisans izni gerekir. Otomasyon, klip için ayrı yayıncı formu veya manuel onay istemez; kamuya açık kliplerin yeniden yayınlanması yine de üçüncü taraf hak iddiası/takedown riski taşıyabilir. Resmî politika: https://support.rockstargames.com/articles/7bNaeoMFTV0iUDGhStTXvz/policy-on-posting-copyrighted-rockstar-games-material
+Otomasyon kaynakları yayıncı başına izin formu veya manuel onay bekletmeden işler. Kamuya açık kliplerin yeniden kullanımı yine de üçüncü taraf hak iddiası/takedown riski taşıyabilir; bu filtreler sıfır risk garantisi değildir.
 
 ## 2. Görüntü ve kapak standardı
 
@@ -30,7 +28,7 @@ Rockstar'ın kamuya açık fan politikası genel olarak yalnızca non-commercial
 - Başlık metni kısa, okunaklı ve yüksek kontrastlı olmalıdır.
 - İlk olay kancası ekranda en fazla 1,1 saniye kalır; uzun logo veya boş açılış kullanılmaz.
 - Kaynak konuşması otomatik olarak İngilizce altyazıya çevrilir; yayıncı sesinin kendisi korunur. Güvenilir konuşma bulunamazsa altyazı eklenmez.
-- Bu filtreler yerel OpenCV sezgisel kontrolleridir; yüzleri veya bulanıklığı yüzde 100 doğrulukla sınıflandıran bir yapay zekâ garantisi değildir. Belirsiz/şüpheli klipler insan incelemesine alınmalıdır.
+- Bu filtreler yerel OpenCV sezgisel kontrolleridir; yüzleri veya bulanıklığı yüzde 100 doğrulukla sınıflandıran bir yapay zekâ garantisi değildir. Belirsiz veya şüpheli klipler otomatik reddedilir; üretim kuyruğunda bekletilmez.
 
 Shorts kapağı için YouTube'un güncel yardım sayfası ve API kuralları izlenir. `thumbnails.set` Shorts'u destekler ve `youtube.upload` OAuth kapsamı bu API çağrısı için yeterlidir. `youtube.readonly` varsa yükleyici video işleme durumunu `succeeded` olana kadar API'den takip eder; yalnızca `youtube.upload` varsa 120 saniye bekleyip kapağı yine yükler. API'ye çok erken gönderilen kapak uygulanmayabileceği için bekleme korunur. Özel Shorts kapağı hesabın doğrulanmış/uygun olmasına da bağlıdır:
 - https://support.google.com/youtube/answer/72431
@@ -85,7 +83,7 @@ Original source: [Twitch clip URL]
 Etiket seçimi:
 - Temel: GTA 6, GTA VI, Grand Theft Auto VI.
 - Olayla ilgili uzun kuyruk: GTA 6 police chase, GTA 6 Vice City car crash, GTA 6 NPC reaction gibi, yalnızca gerçekten uyuyorsa.
-- Yayıncı/kanal adı yalnızca doğru ve izin kapsamı uygunsa.
+- Yayıncı/kanal adı yalnızca doğruysa ve gerçek kaynak kredisi olarak gösteriliyorsa.
 - Hashtag'ler 3–5 adetle sınırlı, videonun gerçek konusuyla ilgili olmalıdır. "Trend" görünmek için alakasız hashtag eklenmez.
 
 Önemli: YouTube, başlık, kapak ve açıklamanın keşif açısından etiketlerden daha önemli olduğunu; etiketlerin genellikle sınırlı rol oynadığını söylüyor. Etiketleri spam gibi doldurmak yerine doğru yazım/alternatif arama terimleri için kullanın:
