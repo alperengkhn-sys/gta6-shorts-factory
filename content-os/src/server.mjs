@@ -20,7 +20,7 @@ import { fetchHttpJson } from "./connectors/http-json.mjs";
 import { fetchTwitchClips } from "./connectors/twitch.mjs";
 import { fetchYouTubePlaylist } from "./connectors/youtube.mjs";
 import { queryTikTokCreator } from "./publishing/tiktok.mjs";
-import { validateRightsEvidence, stableContentKey } from "./pipeline/engine.mjs";
+import { validateRightsEvidence, validateScheduleInterval } from "./pipeline/engine.mjs";
 
 const PORT = Number(process.env.PORT || 8787);
 const DATA_DIR = process.env.DATA_DIR || "/app/data";
@@ -382,7 +382,7 @@ async function route(req, res) {
     return sendJson(res, 200, { pipelines:result.rows });
   }
   if (method === "POST" && path === "/api/v1/pipelines") {
-    const body = await readBody(req), connectors = Array.isArray(body.connectorIds) ? body.connectorIds : [], destinations = Array.isArray(body.destinationIds) ? body.destinationIds : [];
+    const body = await readBody(req), connectors = Array.isArray(body.connectorIds) ? body.connectorIds : [], destinations = Array.isArray(body.destinationIds) ? body.destinationIds : [];\n    const scheduleCheck = validateScheduleInterval(body.settings?.schedule_interval_minutes ?? 0);\n    if (!scheduleCheck.ok) return sendJson(res,400,scheduleCheck);
     requireFeature(license, "source_connectors");
     const checked = validateDestinationSelection(destinations, featureSet(plan));
     if (!connectors.length) return sendJson(res, 400, { error:"At least one source connector is required." });
@@ -401,7 +401,7 @@ async function route(req, res) {
     const id = randomUUID();
     const result = await pool.query(
       "INSERT INTO pipelines(id,workspace_id,brand_id,name,connector_ids,destination_ids,settings,enabled) VALUES($1,$2,$3,$4,$5::uuid[],$6::uuid[],$7::jsonb,$8) RETURNING *",
-      [id,workspaceId,body.brandId || null,safeName(body.name,"New pipeline"),connectors,destinations,JSON.stringify(body.settings || {}),Boolean(body.enabled)]
+      [id,workspaceId,body.brandId || null,safeName(body.name,"New pipeline"),connectors,destinations,JSON.stringify({ ...(body.settings || {}), schedule_interval_minutes:scheduleCheck.intervalMinutes }),Boolean(body.enabled) && scheduleCheck.intervalMinutes > 0]
     );
     return sendJson(res, 201, { pipeline:result.rows[0] });
   }
@@ -573,6 +573,29 @@ async function route(req, res) {
   return sendJson(res, 404, { error:"API route not found." });
 }
 
+async function scheduleDuePipelines() {
+  const license=await currentLicense();
+  if(!license.ok)return;
+  const result=await pool.query("SELECT * FROM pipelines WHERE enabled=TRUE AND COALESCE((settings->>'schedule_interval_minutes')::int,0)>0 ORDER BY created_at");
+  for(const pipeline of result.rows){
+    const interval=validateScheduleInterval(pipeline.settings?.schedule_interval_minutes);
+    if(!interval.ok||interval.intervalMinutes===0)continue;
+    const reserved=await pool.query(
+      "UPDATE pipelines SET last_scheduled_at=NOW(),updated_at=NOW() WHERE id=$1 AND enabled=TRUE AND (last_scheduled_at IS NULL OR last_scheduled_at <= NOW()-make_interval(mins=>$2)) RETURNING id",
+      [pipeline.id,interval.intervalMinutes]
+    );
+    if(!reserved.rowCount)continue;
+    try{
+      for(const connectorId of pipeline.connector_ids){
+        await createJob({workspaceId:pipeline.workspace_id,pipelineId:pipeline.id,type:"sync_connector",stage:"scheduled_discovery",output:{connectorId},license});
+      }
+    }catch(error){
+      await pool.query("UPDATE pipelines SET enabled=FALSE,updated_at=NOW() WHERE id=$1",[pipeline.id]);
+      console.error(JSON.stringify({level:"error",event:"pipeline_schedule_paused",pipelineId:pipeline.id,error:String(error.message||error)}));
+    }
+  }
+}
+
 async function main() {
   if (!process.env.ADMIN_PASSWORD || !process.env.ENCRYPTION_KEY || !process.env.DATABASE_URL || !process.env.REDIS_URL) {
     throw new Error("ADMIN_PASSWORD, ENCRYPTION_KEY, DATABASE_URL and REDIS_URL must be configured.");
@@ -592,8 +615,8 @@ async function main() {
       else res.destroy();
     }
   });
-  server.listen(PORT, "0.0.0.0", () => console.log("VI RUSH Content OS API listening on " + PORT));
-  const shutdown = async () => { server.close(); await queue.close(); await redis.quit(); await pool.end(); process.exit(0); };
+  const scheduler = setInterval(() => scheduleDuePipelines().catch(error => console.error(JSON.stringify({level:"error",event:"scheduler_error",error:String(error.message||error)}))), 30000);\n  scheduler.unref();\n  server.listen(PORT, "0.0.0.0", () => console.log("VI RUSH Content OS API listening on " + PORT));
+  const shutdown = async () => { clearInterval(scheduler); server.close(); await queue.close(); await redis.quit(); await pool.end(); process.exit(0); };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
 }
