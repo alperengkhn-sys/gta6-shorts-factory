@@ -34,7 +34,7 @@ test("transcription uses multipart upload and returns word timestamps", async ()
     };
     const result=await transcribeAudioFile(path,{apiKey:"customer-test-key",fetchImpl:fakeFetch});
     assert.equal(result.words.length,2);
-    assert.match(request.url,/audio\\/transcriptions/);
+    assert.ok(request.url.endsWith("/audio/transcriptions"));
     assert.equal(request.options.headers.Authorization,"Bearer customer-test-key");
     assert.ok(request.options.body instanceof FormData);
   } finally { await unlink(path).catch(()=>{}); }
