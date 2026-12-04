@@ -45,13 +45,21 @@ function clean(value, max = 240) {
   return String(value ?? "").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
+const AMBIGUOUS_LANGUAGE_MARKERS = new Set([
+  "a", "as", "in", "or", "die", "en", "el", "la", "los", "las", "del", "im", "am", "one",
+]);
+
 function isEnglishTitle(value) {
   const text = clean(value, 180);
   if (!text) return false;
   if (/[^\p{Script=Latin}\p{M}\p{N}\p{P}\p{S}\s]/u.test(text)) return false;
   const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
-  const markers = new Set(words.filter((word) => NON_ENGLISH_TITLE_MARKERS.has(word)));
-  return markers.size < 2 && !words.some((word) => NON_ENGLISH_STRONG_MARKERS.has(word));
+  if (words.some((word) => NON_ENGLISH_STRONG_MARKERS.has(word))) return false;
+  const distinctiveMarkers = new Set(
+    words.filter((word) => NON_ENGLISH_TITLE_MARKERS.has(word)
+      && !AMBIGUOUS_LANGUAGE_MARKERS.has(word))
+  );
+  return distinctiveMarkers.size < 2;
 }
 
 function getTopic(originalTitle) {
