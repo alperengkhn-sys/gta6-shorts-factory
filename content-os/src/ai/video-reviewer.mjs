@@ -1,3 +1,14 @@
+export function buildFrameTimestamps(durationSeconds, requestedCount = 12) {
+  const duration=Number(durationSeconds);
+  if(!Number.isFinite(duration)||duration<=0)throw new Error("Source duration must be positive for frame sampling.");
+  const count=Math.max(3,Math.min(16,Math.floor(Number(requestedCount)||12)));
+  if(duration<=1)return [0];
+  return Array.from({length:count},(_,index)=>{
+    const time=index===count-1?Math.max(0,duration-0.25):duration*index/(count-1);
+    return Number(time.toFixed(2));
+  });
+}
+
 function parseJsonContent(raw) {
   const cleaned=String(raw||"").replace(/^\s*\x60\x60\x60(?:json)?/i,"").replace(/\x60\x60\x60\s*$/,"").trim();
   try { return JSON.parse(cleaned); }
