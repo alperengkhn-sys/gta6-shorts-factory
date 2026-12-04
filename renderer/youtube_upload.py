@@ -132,7 +132,7 @@ def verify_render_source_identity():
     result = json.loads(raw)
     if result.get("ok") is not True or result.get("source_revalidated") is not True:
         raise RuntimeError(
-            "SOURCE_REVALIDATION_FAILED: " + str(result.get("error") or "Worker did not confirm current rights.")
+            "SOURCE_REVALIDATION_FAILED: " + str(result.get("error") or "Worker did not confirm the current GTA VI small-creator source.")
         )
     print(
         "YOUTUBE_SOURCE_POLICY_VERIFIED: broadcaster="
