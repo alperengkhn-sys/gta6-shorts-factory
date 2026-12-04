@@ -146,15 +146,30 @@ async function renderItem(job) {
     segment = chooseActiveSegment(sourceDuration, parseSilenceIntervals(silenceLog), { targetDuration:55, minDuration:20, maxDuration:60 });
   }
   const renderedPath = join(workdir, "vertical.mp4");
+  let watermarkPath = "";
+  if (job.brandId) {
+    const brand = await pool.query("SELECT settings FROM brands WHERE id=$1 AND workspace_id=$2", [job.brandId,item.workspace_id]);
+    const candidate = String(brand.rows[0]?.settings?.watermark_path || "");
+    if (candidate) {
+      if (!candidate.startsWith("/app/data/brands/")) throw new Error("Brand watermark path is outside the protected brand asset directory.");
+      await stat(candidate);
+      watermarkPath = candidate;
+    }
+  }
   await updateJob(job.id, { stage: "rendering", progress: 35 });
-  await execFileAsync("ffmpeg", [
-    "-y", "-ss", String(segment.startSeconds), "-i", sourcePath, "-t", String(segment.durationSeconds), "-vf",
-    "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1",
-    "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium",
-    "-crf", "21", "-pix_fmt", "yuv420p", "-r", "30",
-    "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart",
-    "-max_muxing_queue_size", "2048", renderedPath
-  ], { timeout: 15 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
+  const ffmpegArgs = ["-y","-ss",String(segment.startSeconds),"-i",sourcePath];
+  if (watermarkPath) {
+    ffmpegArgs.push("-i",watermarkPath,"-t",String(segment.durationSeconds),"-filter_complex",
+      "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1[base];[1:v]scale=220:-1,format=rgba,colorchannelmixer=aa=0.88[mark];[base][mark]overlay=W-w-32:H-h-32[vout]",
+      "-map","[vout]","-map","0:a?");
+  } else {
+    ffmpegArgs.push("-t",String(segment.durationSeconds),"-vf",
+      "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1",
+      "-map","0:v:0","-map","0:a?");
+  }
+  ffmpegArgs.push("-c:v","libx264","-preset","medium","-crf","21","-pix_fmt","yuv420p","-r","30",
+    "-c:a","aac","-b:a","192k","-ar","48000","-movflags","+faststart","-max_muxing_queue_size","2048",renderedPath);
+  await execFileAsync("ffmpeg", ffmpegArgs, { timeout: 15 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
   const rendered = await stat(renderedPath);
   if (rendered.size < 100000) throw new Error("Rendered MP4 failed output validation.");
   await updateJob(job.id, { stage: "uploading_asset", progress: 75 });
@@ -167,7 +182,7 @@ async function renderItem(job) {
   const publicUrl = process.env.S3_PUBLIC_BASE_URL.replace(/\/$/, "") + "/" + key;
   await pool.query(
     "INSERT INTO media_assets(id,content_item_id,asset_type,storage_key,public_url,mime_type,size_bytes,metadata) VALUES($1,$2,'vertical_mp4',$3,$4,'video/mp4',$5,$6::jsonb)",
-    [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ width:1080,height:1920,videoCodec:"h264",audioCodec:"aac",rightsEvidence:item.rights_evidence,local_file_path:renderedPath,segment })]
+    [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ width:1080,height:1920,videoCodec:"h264",audioCodec:"aac",rightsEvidence:item.rights_evidence,local_file_path:renderedPath,segment,brandId:job.brandId||null,watermarkApplied:Boolean(watermarkPath) })]
   );
   await pool.query("UPDATE content_items SET status='ready',updated_at=NOW() WHERE id=$1", [item.id]);
   return { publicUrl, sizeBytes: rendered.size, output: renderedPath, segment };
