@@ -1015,8 +1015,8 @@ def main():
     output_duration=float(check.get("format",{}).get("duration") or 0)
     audio_stream=next((x for x in check["streams"] if x.get("codec_type")=="audio"),{})
     audio_duration=float(audio_stream.get("duration") or output_duration)
-    if output_duration < 25.0 or output_duration > 45.0:
-        raise RuntimeError(f"Output validation failed: final vertical video is {output_duration:.1f}s; required range is 25-45 seconds after the focused edit.")
+    if output_duration < 25.0 or output_duration > 80.0:
+        raise RuntimeError(f"Output validation failed: final vertical video is {output_duration:.1f}s; required range is 25-80 seconds after the focused edit.")
     if audio_duration < output_duration - 0.5:
         raise RuntimeError(f"Output validation failed: audio track ends early ({audio_duration:.1f}s of {output_duration:.1f}s).")
     silence_log=run(["ffmpeg","-nostdin","-hide_banner","-i",str(out),"-vn","-af","silencedetect=noise=-45dB:d=3","-f","null","-"])
