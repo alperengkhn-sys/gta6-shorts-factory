@@ -71,7 +71,7 @@ async function discoverConnector(job) {
       RETURNING id
     `, [
       itemId, connector.workspace_id, connector.id, externalId, provider,
-      item.title || "Untitled source", item.description || "", item.sourceUrl,
+      item.title || "Untitled source", item.description || "", item.sourceUrl || item.mediaUrl,
       item.mediaUrl || "", item.creatorName || "", item.publishedAt || null,
       item.durationSeconds || null, JSON.stringify(item.metadata || {})
     ]);
