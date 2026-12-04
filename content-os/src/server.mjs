@@ -534,6 +534,10 @@ async function route(req, res) {
     if (!asset.rowCount) return sendJson(res, 400, { error:"Render the video before publishing." });
     const destinations = await pool.query("SELECT id,platform FROM destinations WHERE workspace_id=$1 AND id=ANY($2::uuid[])", [workspaceId,ids]);
     if (destinations.rowCount !== new Set(ids).size) return sendJson(res, 400, { error:"One or more destinations do not exist in this workspace." });
+    const includesTikTok = destinations.rows.some(destination => destination.platform === "tiktok");
+    if (includesTikTok && body.tiktokOriginalContentConfirmed !== true) {
+      return sendJson(res,400,{error:"TikTok requires a separate confirmation that this is your original content or content explicitly licensed for your TikTok account and compliant with TikTok's content-posting rules."});
+    }
     const jobs = [];
     for (const dest of destinations.rows) {
       const spec = destinationById(dest.platform);
@@ -542,7 +546,8 @@ async function route(req, res) {
         destinationId:dest.id, userConsent:true, title:String(body.title || item.rows[0].title).slice(0,100),
         description:String(body.description || item.rows[0].description).slice(0,4000),
         tags:Array.isArray(body.tags) ? body.tags.slice(0,30) : [], privacyLevel:String(body.privacyLevel || "SELF_ONLY"),
-        isAigc:Boolean(body.isAigc)
+        isAigc:Boolean(body.isAigc),
+        tiktokOriginalContentConfirmed:dest.platform==="tiktok" && body.tiktokOriginalContentConfirmed===true
       };
       jobs.push(await createJob({ workspaceId, itemId:publishMatch[1], type:"publish_item", stage:"publishing", output, license }));
     }
