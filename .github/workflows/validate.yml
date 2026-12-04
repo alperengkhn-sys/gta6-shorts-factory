@@ -87,7 +87,7 @@ jobs:
         run: node --check src/license-policy.mjs
       - name: Test commercial license policy and activation limits
         run: node --test tests/test_license_policy.mjs
-      - name: Test automatic five-to-ten publish batch policy
+      - name: Test publish-as-many-eligible-sources batch policy
         run: node --test tests/test_render_batch_policy.mjs
       - name: Test per-video multilingual YouTube SEO metadata
         run: node --test tests/test_youtube_seo.mjs
