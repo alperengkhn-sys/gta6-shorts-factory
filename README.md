@@ -1,6 +1,6 @@
 # GTA6 Shorts Factory — VI RUSH
 
-Automated Twitch GTA VI clip discovery, rights-aware vertical editing, source-audio-preserving Shorts rendering, synchronized captions, visual duplicate screening and **automatic public YouTube Shorts publishing** for **@VIRUSHGTA6**. The channel owner has authorized unattended public publishing; no per-video manual approval is required.
+Automated Twitch GTA VI clip discovery focused on small creators, vertical editing, source-audio-preserving Shorts rendering, synchronized captions, visual duplicate screening and **automatic public YouTube Shorts publishing** for **@VIRUSHGTA6**. The channel owner has authorized unattended public publishing; no per-video manual approval is required.
 
 ## Current publishing workflow
 
@@ -20,14 +20,14 @@ The production queue is not blocked by per-streamer permission forms. A public T
 
 The discovery worker paginates the actual GTA VI category clip feed (up to 1,000 clip records per cycle), removes duplicate clip IDs, and checks the corresponding public Twitch channel profiles in batches. Channels are only prioritized as women-led when the channel bio contains an explicit self-description such as "I'm a woman" or "female streamer/creator". The system does not infer gender from usernames, avatars, pronouns, or game category. Other verified GTA VI creators remain eligible in the general pool.
 
-This profile signal affects discovery order only. It is not evidence of permission to reuse a stream, creator voice, music, or game footage; the existing publishing rights checks remain in force.
+This profile signal affects discovery order only. The production queue does not require per-creator forms; the same GTA VI, small-creator and media-quality checks apply to all eligible channels.
 The deployment workflow checks the live `/api/system/status` version using the existing render webhook secret (the status endpoint is not opened publicly) and verifies that the production discovery response contains pagination/profile-lookup metrics (unless Twitch itself returns a discovery error). This prevents a stale Worker response from being silently reported as a successful deployment.
 
 The women-creator lane checks six source-backed GTA VI Twitch candidates by their actual Twitch login on every cycle. Only accounts returned by Twitch and clips carrying the exact GTA VI game ID are prioritised; deleted, renamed, unavailable, or non-GTA-VI channels/clips are skipped. The general GTA VI category feed remains open to all creators. Source list: Her Campus, “6 Female Twitch Streamers Playing ‘GTA 6’ To Watch” (https://www.hercampus.com/culture/female-twitch-streamers-gta-6/).
 
 ## Publishing batch
 
-The Worker runs **once daily at 04:00 UTC (07:00 Europe/Istanbul)**. The batch targets 5–10 successful public Shorts, retries with replacement candidates after failures, and stops at the 10-upload daily cap or when the candidate pool is exhausted. Quality, visual-duplicate, permission, source and upload failures are skipped and the next eligible source is tried. If no eligible source remains, the batch ends without fabricating an upload. Deployments do not start extra production batches; the daily schedule is the only automatic trigger.
+The Worker runs **once daily at 04:00 UTC (07:00 Europe/Istanbul)**. The batch targets 5–10 successful public Shorts, retries with replacement candidates after failures, and stops at the 10-upload daily cap or when the candidate pool is exhausted. Quality, visual-duplicate, source and upload failures are skipped and the next eligible source is tried. If no eligible source remains, the batch ends without fabricating an upload. Deployments do not start extra production batches; the daily schedule is the only automatic trigger.
 
 ## YouTube metadata and cover
 
@@ -107,6 +107,6 @@ Preserve all existing D1 records, including imported Twitch sources. Schema chan
 The GTA VI discovery pipeline only considers clips created in the last 7 days from Twitch channels whose broadcaster type is blank or Affiliate (Partner channels are excluded). Each channel's aggregate follower count is checked through Twitch Helix; channels above 100,000 followers, or whose follower count cannot be verified, are rejected. Candidate clips are capped at 15,000 views, and no more than two clips per channel are admitted per discovery cycle. Each source must pass GTA VI verification, the small-creator thresholds, clip/media quality, title quality, visual duplicate and YouTube upload checks. These reach filters reduce large-channel exposure but do not grant copyright permission or guarantee immunity from claims.
 
 
-### Live small-creator discovery (7.5)
+### Live small-creator discovery (8.0)
 
-Discovery searches Twitch channels with `live_only=true` for the Grand Theft Auto VI category. It accepts only channels with at most 750 concurrent viewers, a non-Partner broadcaster type, and a verified follower total of at most 100,000. It then checks clips created in the latest 7-day window, accepting no more than 15,000 views and two clips per broadcaster per discovery cycle. Up to twenty verified small creators are checked for clips per cycle. This is an audience-size filter, not a reuse license: creator permission, game-footage rights, audio/music rights, and YouTube reused-content requirements remain separate gates.
+Discovery searches Twitch channels with `live_only=true` for the Grand Theft Auto VI category. It accepts only channels with at most 750 concurrent viewers, a non-Partner broadcaster type, and a verified follower total of at most 100,000. It then checks clips created in the latest 7-day window, accepting no more than 15,000 views and two clips per broadcaster per discovery cycle. Up to twelve verified small creators are checked for clips per cycle, within the Cloudflare Worker request budget. No per-creator approval form is required; a clip can still receive a third-party claim or takedown.
