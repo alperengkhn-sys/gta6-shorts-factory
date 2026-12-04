@@ -382,7 +382,9 @@ async function route(req, res) {
     return sendJson(res, 200, { pipelines:result.rows });
   }
   if (method === "POST" && path === "/api/v1/pipelines") {
-    const body = await readBody(req), connectors = Array.isArray(body.connectorIds) ? body.connectorIds : [], destinations = Array.isArray(body.destinationIds) ? body.destinationIds : [];\n    const scheduleCheck = validateScheduleInterval(body.settings?.schedule_interval_minutes ?? 0);\n    if (!scheduleCheck.ok) return sendJson(res,400,scheduleCheck);
+    const body = await readBody(req), connectors = Array.isArray(body.connectorIds) ? body.connectorIds : [], destinations = Array.isArray(body.destinationIds) ? body.destinationIds : [];
+    const scheduleCheck = validateScheduleInterval(body.settings?.schedule_interval_minutes ?? 0);
+    if (!scheduleCheck.ok) return sendJson(res,400,scheduleCheck);
     requireFeature(license, "source_connectors");
     const checked = validateDestinationSelection(destinations, featureSet(plan));
     if (!connectors.length) return sendJson(res, 400, { error:"At least one source connector is required." });
