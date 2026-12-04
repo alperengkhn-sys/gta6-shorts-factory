@@ -269,7 +269,9 @@ async function route(req, res) {
     return sendJson(res, 200, { brands:result.rows });
   }
   if (method === "POST" && path === "/api/v1/brands") {
-    await requireFeature(license, "brand_watermark");
+    requireFeature(license, "brand_watermark");
+    const brandCount = await countRows("brands", workspaceId);
+    if (brandCount >= 1) requireFeature(license, "multi_brand");
     await checkLimit(license, "brands", workspaceId);
     const body = await readBody(req), id = randomUUID();
     const result = await pool.query(
@@ -277,6 +279,29 @@ async function route(req, res) {
       [id,workspaceId,safeName(body.name,"New brand"),String(body.handle || "").slice(0,100),JSON.stringify(body.settings || {})]
     );
     return sendJson(res, 201, { brand:result.rows[0] });
+  }
+
+  const watermarkMatch = path.match(/^\\/api\\/v1\\/brands\\/([0-9a-f-]+)\\/watermark$/i);
+  if (method === "POST" && watermarkMatch) {
+    requireFeature(license, "brand_watermark");
+    const brand = await pool.query("SELECT id,settings FROM brands WHERE id=$1 AND workspace_id=$2", [watermarkMatch[1],workspaceId]);
+    if (!brand.rowCount) return sendJson(res, 404, { error:"Brand not found." });
+    const mime = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    const extensions = { "image/png":".png", "image/jpeg":".jpg", "image/webp":".webp" };
+    const extension = extensions[mime];
+    if (!extension) return sendJson(res, 415, { error:"Watermark must be PNG, JPEG or WebP." });
+    const directory = join(DATA_DIR,"brands");
+    await mkdir(directory,{recursive:true});
+    const filePath = join(directory,watermarkMatch[1]+extension);
+    let bytes = 0;
+    const limiter = new Transform({ transform(chunk,encoding,callback){ bytes+=chunk.length; if(bytes>5*1024*1024) callback(Object.assign(new Error("Watermark maximum size is 5 MB."),{statusCode:413})); else callback(null,chunk); } });
+    try {
+      await streamPipeline(req,limiter,createWriteStream(filePath,{flags:"w",mode:0o600}));
+      if(bytes<16) throw Object.assign(new Error("Watermark file is empty or invalid."),{statusCode:400});
+      const settings = { ...(brand.rows[0].settings || {}), watermark_path:filePath, watermark_mime:mime };
+      await pool.query("UPDATE brands SET settings=$1::jsonb WHERE id=$2 AND workspace_id=$3",[JSON.stringify(settings),watermarkMatch[1],workspaceId]);
+      return sendJson(res,200,{ok:true,brandId:watermarkMatch[1],bytes});
+    } catch(error) { await unlink(filePath).catch(()=>{}); throw error; }
   }
 
   if (method === "GET" && path === "/api/v1/destinations") {
@@ -416,7 +441,7 @@ async function route(req, res) {
     const item = result.rows[0];
     if (!item) return sendJson(res, 404, { error:"Item not found." });
     if (item.rights_status !== "cleared" || !item.rights_evidence) return sendJson(res, 403, { error:"Rendering requires confirmed ownership/permission and a rights evidence reference." });
-    const jobId = await createJob({ workspaceId, itemId:item.id, type:"render_item", stage:"rendering", output:{ startSeconds:renderOptions.startSeconds, durationSeconds:renderOptions.durationSeconds }, license });
+    const jobId = await createJob({ workspaceId, itemId:item.id, type:"render_item", stage:"rendering", output:{ startSeconds:renderOptions.startSeconds, durationSeconds:renderOptions.durationSeconds, brandId:renderOptions.brandId }, license });
     return sendJson(res, 202, { ok:true, jobId });
   }
   const publishMatch = path.match(/^\/api\/v1\/items\/([0-9a-f-]+)\/publish$/i);
