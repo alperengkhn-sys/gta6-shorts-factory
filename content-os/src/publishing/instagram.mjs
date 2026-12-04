@@ -16,7 +16,9 @@ export async function publishInstagram({ videoUrl, caption, credentials, fetchIm
   const userId = String(credentials.user_id || "");
   const token = String(credentials.access_token || "");
   if (!/^v\d+\.\d+$/.test(version) || !userId || !token) throw new Error("Instagram user ID, access token and Graph API version are required.");
-  const base = "https://graph.instagram.com/" + version;
+  const host = credentials.login_type === "facebook_login" ? "graph.facebook.com" : "graph.instagram.com";
+  if (credentials.login_type && !["instagram_login","facebook_login"].includes(credentials.login_type)) throw new Error("Instagram login_type must be instagram_login or facebook_login.");
+  const base = "https://" + host + "/" + version;
   const created = await api(base + "/" + encodeURIComponent(userId) + "/media", token, "POST", {
     media_type: "REELS", video_url: videoUrl, caption: String(caption || "").slice(0, 2200), share_to_feed: "true"
   }, fetchImpl);
