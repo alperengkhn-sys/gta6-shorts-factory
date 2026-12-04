@@ -273,6 +273,7 @@ async function publishItem(job) {
     privacyLevel: destination.config?.privacy_level || "SELF_ONLY",
     isAigc: Boolean(job.output?.isAigc),
     userConsent: job.output?.userConsent === true,
+    tiktokOriginalContentConfirmed: job.output?.tiktokOriginalContentConfirmed === true,
     credentials
   };
   const result = await publishToPlatform(destination.platform, payload, process.env);
