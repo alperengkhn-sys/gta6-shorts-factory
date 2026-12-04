@@ -295,9 +295,9 @@ class RendererHelpersTest(unittest.TestCase):
     def test_silence_trim_removes_leading_and_trailing_dead_air(self):
         from pathlib import Path
         silence_log = (
-            "[silencedetect] silence_start: 0.0\\n"
-            "[silencedetect] silence_end: 4.0 | silence_duration: 4.0\\n"
-            "[silencedetect] silence_start: 50.0\\n"
+            "[silencedetect] silence_start: 0.0" + chr(10)
+            + "[silencedetect] silence_end: 4.0 | silence_duration: 4.0" + chr(10)
+            + "[silencedetect] silence_start: 50.0" + chr(10)
         )
         probe = json.dumps({"format": {"duration": "60.0"}})
         source = Path("/tmp/source-lead-tail.mp4")
