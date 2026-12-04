@@ -9,7 +9,13 @@ function hasText(value) {
  * The signed dispatch attestation protects the payload; this policy protects
  * against permission revocation, expiry, or rights-evidence changes in flight.
  */
-export function checkCurrentRenderRights(row, expectedAttempt, nowMs = Date.now()) {
+export function checkCurrentRenderRights(
+  row,
+  expectedAttempt,
+  expectedMaxSourceSeconds,
+  expectedBroadcasterId,
+  nowMs = Date.now(),
+) {
   if (!row) return { ok: false, reason: "Render job or source record no longer exists." };
   if (String(row.job_status || "") !== "processing") {
     return { ok: false, reason: "Render job is no longer active; public upload is blocked." };
@@ -29,14 +35,20 @@ export function checkCurrentRenderRights(row, expectedAttempt, nowMs = Date.now(
       || Number(row.twitch_creator_followers) > MAX_SMALL_CREATOR_FOLLOWERS) {
     return { ok: false, reason: "Source no longer passes the small-creator eligibility policy." };
   }
+  const approvedMax = Number(row.max_source_seconds);
+  const requestedMax = Number(expectedMaxSourceSeconds);
   if (String(row.permission_status || "") !== "approved"
       || Number(row.youtube_allowed) !== 1
       || Number(row.audio_rights_confirmed) !== 1
       || !hasText(row.creator_permission_evidence)
       || !hasText(row.audio_rights_evidence)
-      || !Number.isFinite(Number(row.max_source_seconds))
-      || Number(row.max_source_seconds) < 45) {
-    return { ok: false, reason: "Creator reuse or separate audio/music permission is missing, revoked, or incomplete." };
+      || !Number.isFinite(approvedMax)
+      || approvedMax < 45
+      || !Number.isFinite(requestedMax)
+      || requestedMax < 25
+      || requestedMax > approvedMax
+      || String(expectedBroadcasterId || "") !== String(row.twitch_broadcaster_id || "")) {
+    return { ok: false, reason: "Creator reuse, audio/music permission, broadcaster identity, or approved source-duration limit no longer matches." };
   }
 
   const basis = String(row.game_rights_basis || "");
