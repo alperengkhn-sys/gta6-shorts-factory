@@ -20,6 +20,7 @@ enabled = true
 [triggers]
 crons = ["0 4 * * *"]
 
-# One daily batch targets 5–10 successful uploads, with rights/quality-safe replacement attempts.
+# One daily batch publishes as many eligible, quality-passed sources as possible (up to 50 successful uploads).
+# There is no five-upload minimum; rights, quality and duplicate checks remain mandatory.
 # 04:00 UTC = 07:00 Europe/Istanbul; this is after the D1 Free daily quota reset at 00:00 UTC.
 # The renderer uses public Twitch clip pages; editor-only clip-download OAuth is not part of publishing.
