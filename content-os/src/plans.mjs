@@ -15,13 +15,13 @@ export const PLANS = Object.freeze({
     label: "Studio",
     oneTimePriceUsd: 1299,
     limits: Object.freeze({ connectors: 20, brands: 5, pipelines: 25, destinations: 10, monthlyJobs: 10000, members: 5 }),
-    features: Object.freeze(["source_connectors", "custom_api", "rss", "twitch", "youtube_source", "kick", "drive", "dropbox", "video_render", "youtube_publish", "instagram_publish", "tiktok_publish", "facebook_publish", "advanced_analytics", "learning_feedback", "ab_variants", "rights_audit", "brand_watermark", "multi_brand"])
+    features: Object.freeze(["source_connectors", "custom_api", "rss", "twitch", "youtube_source", "video_render", "youtube_publish", "instagram_publish", "tiktok_publish", "advanced_analytics", "learning_feedback", "ab_variants", "rights_audit", "brand_watermark"])
   }),
   agency: Object.freeze({
     label: "Agency",
     oneTimePriceUsd: 2499,
     limits: Object.freeze({ connectors: 999999, brands: 999999, pipelines: 999999, destinations: 999999, monthlyJobs: 999999, members: 999999 }),
-    features: Object.freeze(["source_connectors", "custom_api", "rss", "twitch", "youtube_source", "kick", "drive", "dropbox", "video_render", "youtube_publish", "instagram_publish", "tiktok_publish", "facebook_publish", "linkedin_publish", "advanced_analytics", "learning_feedback", "ab_variants", "rights_audit", "brand_watermark", "multi_brand", "workspaces", "team_roles", "white_label", "client_portals", "priority_queue"])
+    features: Object.freeze(["source_connectors", "custom_api", "rss", "twitch", "youtube_source", "kick", "drive", "dropbox", "video_render", "youtube_publish", "instagram_publish", "tiktok_publish", "advanced_analytics", "learning_feedback", "ab_variants", "rights_audit", "brand_watermark"])
   })
 });
 
