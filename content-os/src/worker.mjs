@@ -20,6 +20,7 @@ import { fetchTikTokPostStatus } from "./publishing/tiktok.mjs";
 import { parseSilenceIntervals, chooseActiveSegment } from "./media/segment-selector.mjs";
 import { transcribeAudioFile, buildKaraokeAss } from "./media/captions.mjs";
 import { validateRenderedProbe } from "./media/quality.mjs";
+import { publicationReservationDecision } from "./publishing/idempotency.mjs";
 import { downloadCustomMedia } from "./media/custom-downloader.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -270,13 +271,10 @@ async function reservePublication(job, item, destination) {
     );
     const existing = previous.rows[0];
     if (!existing) throw new Error("Publication reservation could not be read after conflict.");
-    if (existing.last_job_id === job.jobId) {
+    const decision = publicationReservationDecision(existing,job.jobId);
+    if (!decision.reserve) {
       await client.query("COMMIT");
-      return { reserved:false, reason:"duplicate_job", existing };
-    }
-    if (["submitting","processing","published","unknown"].includes(existing.status)) {
-      await client.query("COMMIT");
-      return { reserved:false, reason:"publication_already_exists", existing };
+      return { reserved:false, reason:decision.reason, existing };
     }
     const retried = await client.query(
       "UPDATE publish_results SET status='submitting',last_job_id=$1,error=NULL,external_id=NULL,public_url=NULL,created_at=NOW() WHERE id=$2 AND status IN ('failed','rejected','retry_authorized') RETURNING id",
