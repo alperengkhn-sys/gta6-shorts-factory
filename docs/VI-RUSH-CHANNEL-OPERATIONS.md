@@ -28,8 +28,8 @@ Rockstar'ın kamuya açık fan politikası genel olarak yalnızca non-commercial
 - İlk kare bulanık olmamalıdır.
 - 9:16 orta kadrajın ilk 8 saniyesi içinden en net kare kapak olarak seçilir.
 - Başlık metni kısa, okunaklı ve yüksek kontrastlı olmalıdır.
-- Sabit kapak geçişi 0,30 saniyedir; oyun görüntüsü hemen ardından başlar.
-- Yüz/kamera kutusu, bulanıklık ve görsel tekrar kontrolleri kaynak seçimini etkiler.
+- İlk olay kancası ekranda en fazla 1,1 saniye kalır; uzun logo veya boş açılış kullanılmaz.
+- Kaynak konuşması otomatik olarak İngilizce altyazıya çevrilir; yayıncı sesinin kendisi korunur. Güvenilir konuşma bulunamazsa altyazı eklenmez.
 - Bu filtreler yerel OpenCV sezgisel kontrolleridir; yüzleri veya bulanıklığı yüzde 100 doğrulukla sınıflandıran bir yapay zekâ garantisi değildir. Belirsiz/şüpheli klipler insan incelemesine alınmalıdır.
 
 Shorts kapağı için YouTube'un güncel yardım sayfası ve API kuralları izlenir. `thumbnails.set` Shorts'u destekler ve `youtube.upload` OAuth kapsamı bu API çağrısı için yeterlidir. `youtube.readonly` varsa yükleyici video işleme durumunu `succeeded` olana kadar API'den takip eder; yalnızca `youtube.upload` varsa 120 saniye bekleyip kapağı yine yükler. API'ye çok erken gönderilen kapak uygulanmayabileceği için bekleme korunur. Özel Shorts kapağı hesabın doğrulanmış/uygun olmasına da bağlıdır:
@@ -140,7 +140,7 @@ https://support.google.com/youtube/answer/12220281
 
 ## 8. Büyüme ve yayın temposu
 
-- İlk 1–2 saniyede gerçek olayın en ilginç kısmına girin; uzun logo, boş kart veya yapay "wait for it" kullanmayın.
+- İlk 1,1 saniyede olayın ne olduğunu gösterin; uzun logo, boş kart veya yapay "wait for it" kullanmayın.
 - Tek bir sabit şablonu klipten klibe kopyalamayın. İçerik ve editoryal katkı gerçekten değişmeli.
 - Sırf 60 saniyeyi doldurmak için görüntü uzatmayın. İzin verilen kaynak süresi ve klibin kendi hikâyesi süreyi belirlesin.
 - Yükleme saati ve sıklığını varsayım ile değil, Audience raporundaki izleyicilerin YouTube'da aktif olduğu zamanlarla test edin.
