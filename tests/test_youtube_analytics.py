@@ -42,6 +42,30 @@ class YouTubeAnalyticsTests(unittest.TestCase):
         self.assertEqual(rows[0][2], "—")
         self.assertEqual(rows[0][-1], "No data row returned")
 
+    def test_channel_lookup_includes_current_subscriber_count(self):
+        from renderer import youtube_analytics
+
+        payload = {
+            "items": [{
+                "id": "UCtest",
+                "snippet": {"title": "VI RUSH", "customUrl": "@VIRUSHGTA6"},
+                "contentDetails": {"relatedPlaylists": {"uploads": "uploads123"}},
+                "statistics": {
+                    "subscriberCount": "7", "hiddenSubscriberCount": False,
+                    "viewCount": "237", "videoCount": "103"
+                },
+            }]
+        }
+        with patch.object(youtube_analytics, "request_json", return_value=payload):
+            channels = youtube_analytics.fetch_authorized_channels("access-token")
+        self.assertEqual(channels[0]["subscriber_count"], "7")
+        self.assertEqual(channels[0]["channel_view_count"], "237")
+        self.assertEqual(youtube_analytics.format_channel_count("7"), "7")
+        self.assertEqual(
+            youtube_analytics.format_channel_count(None, hidden=True),
+            "Hidden by channel owner"
+        )
+
     def test_channel_upload_playlist_paginates_and_counts_actual_channel_uploads(self):
         from renderer import youtube_analytics
 
