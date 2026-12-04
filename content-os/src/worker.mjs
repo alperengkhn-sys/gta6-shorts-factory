@@ -114,11 +114,19 @@ async function renderItem(job) {
   const workdir = join("/app/tmp", job.id);
   await mkdir(workdir, { recursive: true });
   await updateJob(job.id, { status: "active", stage: "downloading", progress: 10, started_at: new Date() });
-  const outputTemplate = join(workdir, "source.%(ext)s");
-  await execFileAsync("yt-dlp", ["--no-playlist", "--no-progress", "--restrict-filenames", "-f", "bv*+ba/b", "--merge-output-format", "mp4", "-o", outputTemplate, item.source_url], { timeout: 12 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
-  const files = (await readdir(workdir)).filter(name => name.startsWith("source.") && !name.endsWith(".part") && !name.endsWith(".json") && /\\.(mp4|mkv|mov|webm|m4v)$/i.test(name));
-  if (!files.length) throw new Error("Source downloader did not create a media file.");
-  const sourcePath = join(workdir, files[0]);
+  let sourcePath = "";
+  if (item.metadata?.importType === "local_upload") {
+    const uploadPath = String(item.metadata.localFilePath || "");
+    if (!uploadPath.startsWith("/app/media/imports/")) throw new Error("Local upload path failed validation.");
+    await stat(uploadPath);
+    sourcePath = uploadPath;
+  } else {
+    const outputTemplate = join(workdir, "source.%(ext)s");
+    await execFileAsync("yt-dlp", ["--no-playlist", "--no-progress", "--restrict-filenames", "-f", "bv*+ba/b", "--merge-output-format", "mp4", "-o", outputTemplate, item.source_url], { timeout: 12 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
+    const files = (await readdir(workdir)).filter(name => name.startsWith("source.") && !name.endsWith(".part") && !name.endsWith(".json") && /\\.(mp4|mkv|mov|webm|m4v)$/i.test(name));
+    if (!files.length) throw new Error("Source downloader did not create a media file.");
+    sourcePath = join(workdir, files[0]);
+  }
   const sourceStats = await stat(sourcePath);
   if (sourceStats.size < 100000) throw new Error("Downloaded source is unexpectedly small.");
   const probe = await execFileAsync("ffprobe", ["-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",sourcePath], { timeout:30000, maxBuffer:1024*1024 });
