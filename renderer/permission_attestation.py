@@ -73,9 +73,9 @@ def verify_permission_attestation(*, secret: str, job_id: str, source_url: str,
     try:
         maximum = float(max_source_seconds)
     except (TypeError, ValueError):
-        raise ValueError("Permission time limit is invalid.") from None
-    if not math.isfinite(maximum) or not 25.0 <= maximum <= 175.0:
-        raise ValueError("Permission time limit is outside the allowed 25–175 second range.")
+        raise ValueError("Render source duration is invalid.") from None
+    if not math.isfinite(maximum) or not 25.0 <= maximum <= 80.0:
+        raise ValueError("Render source duration is outside the allowed 25–80 second range.")
     if permission_expires_at:
         try:
             expiry = dt.datetime.fromisoformat(str(permission_expires_at).replace("Z", "+00:00"))
@@ -87,7 +87,7 @@ def verify_permission_attestation(*, secret: str, job_id: str, source_url: str,
         if current.tzinfo is None:
             current = current.replace(tzinfo=dt.timezone.utc)
         if expiry <= current:
-            raise ValueError("Creator permission has expired; publishing is blocked.")
+            raise ValueError("Render attestation expiry has passed; publishing is blocked.")
     expected = make_permission_signature(
         secret, job_id, source_url, broadcaster_id, max_source_seconds, permission_expires_at,
         render_attempt,
@@ -120,7 +120,7 @@ def main() -> int:
             signature=os.environ.get("PERMISSION_ATTESTATION", ""),
         )
     except ValueError as exc:
-        print("PERMISSION_CHECK_FAILED: " + str(exc), file=sys.stderr)
+        print("SOURCE_ATTESTATION_FAILED: " + str(exc), file=sys.stderr)
         return 1
     print(
         "PASS: signed public Twitch source attestation verified for broadcaster "
