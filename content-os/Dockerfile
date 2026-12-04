@@ -4,7 +4,7 @@ ENV NODE_ENV=production
 WORKDIR /app
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg python3 python3-pip ca-certificates tini \
+ && apt-get install -y --no-install-recommends ffmpeg libass9 fonts-liberation fontconfig python3 python3-pip ca-certificates tini \
  && pip3 install --no-cache-dir --break-system-packages yt-dlp \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/*
@@ -16,7 +16,7 @@ COPY src ./src
 COPY public ./public
 
 RUN mkdir -p /app/data /app/media /app/tmp \
- && chown -R node:node /app
+ && fc-cache -f >/dev/null 2>&1 || true\n && chown -R node:node /app
 
 USER node
 EXPOSE 8787
