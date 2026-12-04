@@ -954,7 +954,9 @@ async function dispatchRender(db,env,draftId,evidenceReference,authorizationConf
  let packageText=String(row.script||"").replace(/(PROPOSED TITLE:\s*\n)[\s\S]*?(\n\nHOOK \/ OPENING:)/,(_match,prefix,suffix)=>prefix+metadata.title+suffix);
  packageText=packageText.replace(/(HOOK \/ OPENING:\s*\n)[^\n]*/i,(_match,prefix)=>prefix+(hookText||metadata.topic));
  
- const duplicateTitle=await db.prepare("SELECT id FROM jobs WHERE lower(COALESCE(youtube_title,''))=lower(?) AND youtube_title IS NOT NULL AND id<>? LIMIT 1").bind(title,row.job_id).first();
+ // Failed renders that never reached YouTube must not reserve a title forever.
+ // Uploaded or currently in-flight titles remain protected against duplicates.
+ const duplicateTitle=await db.prepare("SELECT id FROM jobs WHERE lower(COALESCE(youtube_title,''))=lower(?) AND youtube_title IS NOT NULL AND id<>? AND (youtube_url IS NOT NULL OR youtube_status LIKE 'uploaded_%' OR status IN ('processing','ready')) LIMIT 1").bind(title,row.job_id).first();
  if(duplicateTitle)return {error:"Bu başlık daha önce kullanılmış; aynı başlıkla ikinci Short yüklenmeyecek."};
  const claim=await db.prepare("UPDATE jobs SET status='processing',batch_id=?,youtube_title=?,render_attempts=COALESCE(render_attempts,0)+1,last_error=NULL,dispatch_started_at=CURRENT_TIMESTAMP,editorial_note='Rights-cleared render dispatched to GitHub Actions.',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('queued_review','failed')").bind(batchId,title,row.job_id).run();
  if(Number(claim?.meta?.changes||0)===0){
