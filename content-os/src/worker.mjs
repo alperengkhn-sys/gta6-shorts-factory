@@ -16,6 +16,7 @@ import { buildInstallationFingerprint } from "./licensing/identity.mjs";
 import { discoverWithConnector } from "./connectors/runner.mjs";
 import { scoreContent, buildPlatformVariant } from "./pipeline/engine.mjs";
 import { reviewMetadata } from "./ai/reviewer.mjs";
+import { reviewVideoFrames } from "./ai/video-reviewer.mjs";
 import { publishToPlatform } from "./publishing/index.mjs";
 import { fetchTikTokPostStatus } from "./publishing/tiktok.mjs";
 import { parseSilenceIntervals, chooseActiveSegment } from "./media/segment-selector.mjs";
@@ -217,6 +218,31 @@ async function analyzeItem(job) {
   };
 }
 
+async function sampleVideoFrames(sourcePath,sourceDuration,workdir) {
+  const frameCount=Math.max(4,Math.min(12,Math.floor(Number(process.env.AI_VIDEO_FRAME_COUNT)||12)));
+  const frameDirectory=join(workdir,"vision-frames");
+  await mkdir(frameDirectory,{recursive:true});
+  const pattern=join(frameDirectory,"frame-%02d.jpg");
+  const fps=(frameCount/sourceDuration).toFixed(10);
+  await execFileAsync("ffmpeg",[
+    "-y","-hide_banner","-loglevel","error","-i",sourcePath,
+    "-vf","fps="+fps+",scale=512:-2",
+    "-frames:v",String(frameCount),"-q:v","6",pattern
+  ],{timeout:180000,maxBuffer:4*1024*1024});
+  const names=(await readdir(frameDirectory)).filter(name=>/^frame-\d+\.jpg$/i.test(name)).sort();
+  if(names.length<3)throw new Error("AI visual review could not extract at least three sample frames.");
+  const frames=[];
+  for(let index=0;index<names.length;index++){
+    const framePath=join(frameDirectory,names[index]);
+    const bytes=await readFile(framePath);
+    frames.push({
+      timestampSeconds:Number((index*sourceDuration/frameCount).toFixed(2)),
+      base64:bytes.toString("base64")
+    });
+  }
+  return frames;
+}
+
 async function renderItem(job) {
   const result = await pool.query("SELECT * FROM content_items WHERE id=$1 AND workspace_id=$2", [job.itemId, job.workspaceId]);
   const item = result.rows[0];
@@ -259,6 +285,17 @@ async function renderItem(job) {
   const sourceDuration = Number(String(probe.stdout || "").trim());
   if (!Number.isFinite(sourceDuration) || sourceDuration <= 0) throw new Error("Could not determine source video duration.");
   let segment = null;
+  let videoReview = null;
+  if (process.env.AI_VIDEO_MODEL && process.env.AI_API_KEY && process.env.AI_BASE_URL) {
+    await updateJob(job.id,{stage:"visual_review",progress:24});
+    const frames=await sampleVideoFrames(sourcePath,sourceDuration,workdir);
+    videoReview=await reviewVideoFrames(frames,{
+      apiKey:process.env.AI_API_KEY,
+      baseUrl:process.env.AI_BASE_URL,
+      model:process.env.AI_VIDEO_MODEL,
+      durationSeconds:sourceDuration
+    });
+  }
   if (Number.isFinite(Number(job.startSeconds)) && Number.isFinite(Number(job.durationSeconds)) && Number(job.durationSeconds) > 0) {
     segment = { startSeconds:Math.max(0,Math.min(sourceDuration-1,Number(job.startSeconds))), durationSeconds:Math.max(1,Math.min(90,Number(job.durationSeconds),sourceDuration-Number(job.startSeconds))), method:"manual_trim" };
   } else {
@@ -273,6 +310,18 @@ async function renderItem(job) {
     segment = chooseActiveSegment(sourceDuration,parseSilenceIntervals(silenceLog),{
       targetDuration:Math.min(55,maxDuration),minDuration:Math.min(20,maxDuration),maxDuration
     });
+    if(videoReview){
+      const pipelineSettings=job.pipelineId
+        ? (await pool.query("SELECT settings FROM pipelines WHERE id=$1 AND workspace_id=$2",[job.pipelineId,job.workspaceId])).rows[0]?.settings || {}
+        : {};
+      const minimumScore=Math.max(0,Math.min(100,Number(pipelineSettings.minimum_score??55)||0));
+      if(job.pipelineId && pipelineSettings.auto_render===true && (videoReview.needsHumanReview || videoReview.score<minimumScore)){
+        throw new Error("AI visual review blocked automatic rendering: score "+videoReview.score+", required "+minimumScore+", human review "+(videoReview.needsHumanReview?"required":"not required")+".");
+      }
+      const start=Math.max(0,Math.min(Math.max(0,sourceDuration-1),videoReview.startSeconds));
+      const duration=Math.max(1,Math.min(maxDuration,videoReview.durationSeconds,sourceDuration-start));
+      segment={startSeconds:Number(start.toFixed(2)),durationSeconds:Number(duration.toFixed(2)),activityRatio:segment.activityRatio,method:"ai_visual_review",visualScore:videoReview.score};
+    }
   }
   let captionStatus = "disabled";
   let captionsPath = "";
@@ -334,7 +383,7 @@ async function renderItem(job) {
   const publicUrl = process.env.S3_PUBLIC_BASE_URL.replace(/\/$/, "") + "/" + key;
   await pool.query(
     "INSERT INTO media_assets(id,content_item_id,asset_type,storage_key,public_url,mime_type,size_bytes,metadata) VALUES($1,$2,'vertical_mp4',$3,$4,'video/mp4',$5,$6::jsonb)",
-    [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ ...renderQuality,rightsEvidence:item.rights_evidence,local_file_path:renderedPath,segment,brandId:job.brandId||null,watermarkApplied:Boolean(watermarkPath),captionStatus })]
+    [randomUUID(), item.id, key, publicUrl, rendered.size, JSON.stringify({ ...renderQuality,rightsEvidence:item.rights_evidence,local_file_path:renderedPath,segment,videoReview,brandId:job.brandId||null,watermarkApplied:Boolean(watermarkPath),captionStatus })]
   );
   await pool.query("UPDATE content_items SET status='ready',updated_at=NOW() WHERE id=$1", [item.id]);
 
