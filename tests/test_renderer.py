@@ -114,6 +114,9 @@ class RendererHelpersTest(unittest.TestCase):
         self.assertIn("[hook]", branded_filter)
         self.assertIn("between(t,0,2.8)", branded_filter)
         self.assertIn("branding/logo.png", " ".join(branded_inputs))
+        self.assertNotIn("LIKE", branded_filter)
+        self.assertNotIn("SUBSCRIBE", branded_filter)
+        self.assertNotIn("TURN ON NOTIFICATIONS", branded_filter)
 
     def test_production_download_uses_signed_twitch_api_mp4_url(self):
         from pathlib import Path
