@@ -139,6 +139,7 @@ class RendererHelpersTest(unittest.TestCase):
         self.assertIn("We have to get out of here right now", content)
 
     def test_source_transcription_is_skipped_in_isolated_ci_render(self):
+        from pathlib import Path
         from unittest.mock import patch
         with patch.dict(os.environ, {"RENDER_TEST_MODE": "1"}, clear=False):
             path, report = generate_source_captions("fixture.mp4", Path("/tmp"), 45.0)
