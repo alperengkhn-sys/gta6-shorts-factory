@@ -96,7 +96,7 @@ export function buildKaraokeAss(transcript, options = {}) {
 export async function transcribeAudioFile(filePath, options = {}) {
   const apiKey=String(options.apiKey||"").trim();
   if(!apiKey)throw new Error("TRANSCRIPTION_API_KEY is required when captions are enabled.");
-  const baseUrl=String(options.baseUrl||"https://api.openai.com/v1").replace(/\\/$/,"");
+  const baseUrl=String(options.baseUrl||"https://api.openai.com/v1").replace(/\/+$/,"");
   const endpoint=baseUrl.endsWith("/audio/transcriptions")?baseUrl:baseUrl+"/audio/transcriptions";
   const stats=await stat(filePath);
   if(!stats.size||stats.size>MAX_AUDIO_BYTES)throw new Error("Caption audio must be between 1 byte and 25 MB.");
