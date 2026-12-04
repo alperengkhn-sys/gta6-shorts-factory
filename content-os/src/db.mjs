@@ -62,6 +62,7 @@ export async function initDb() {
       destination_ids UUID[] NOT NULL DEFAULT '{}',
       settings JSONB NOT NULL DEFAULT '{}'::jsonb,
       enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      last_scheduled_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
@@ -150,6 +151,7 @@ export async function initDb() {
     CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, created_at);
     CREATE INDEX IF NOT EXISTS idx_publish_results_item ON publish_results(content_item_id);
   `);
+  await pool.query("ALTER TABLE pipelines ADD COLUMN IF NOT EXISTS last_scheduled_at TIMESTAMPTZ");
   const migrationClient = await pool.connect();
   try {
     await migrationClient.query("BEGIN");
