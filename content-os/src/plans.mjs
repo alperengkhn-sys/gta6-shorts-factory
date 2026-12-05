@@ -1,6 +1,6 @@
 export const PRODUCT = Object.freeze({
-  code: "VI-RUSH-FACTORY",
-  name: "VI RUSH Content OS",
+  code: "MOTIQO-CONTENT-OS",
+  name: "MOTIQO Content OS",
   version: "1.0.0"
 });
 
