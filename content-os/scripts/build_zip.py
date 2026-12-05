@@ -26,7 +26,7 @@ def include(path: Path) -> bool:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output", default="dist/VI-RUSH-Content-OS-1.0.0.zip")
+    parser.add_argument("--output", default="dist/MOTIQO-Content-OS-1.0.0.zip")
     args = parser.parse_args()
 
     subprocess.run(["npm", "run", "build"], cwd=ROOT, check=True)
@@ -35,7 +35,7 @@ def main():
     entries = []
 
     def write_file(archive: ZipFile, path: Path, relative: str):
-        archive.write(path, Path("VI-RUSH-Content-OS") / relative)
+        archive.write(path, Path("MOTIQO-Content-OS") / relative)
         entries.append({
             "path": relative,
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
@@ -57,9 +57,9 @@ def main():
                     write_file(archive, path, str(path.relative_to(ROOT)))
 
         manifest = {
-            "product": "VI RUSH Content OS",
+            "product": "MOTIQO Content OS",
             "version": "1.0.0",
-            "license_product_code": "VI-RUSH-FACTORY",
+            "license_product_code": "MOTIQO-CONTENT-OS",
             "license_model": "perpetual customer license; one active host installation; online activation required",
             "pricing_usd": {"professional": 799, "studio": 1299, "agency": 2499},
             "runtime": "Node.js 22; Docker Compose; PostgreSQL 16; Redis 7; FFmpeg",
@@ -72,7 +72,7 @@ def main():
             "files": entries,
         }
         archive.writestr(
-            "VI-RUSH-Content-OS/PACKAGE-MANIFEST.json",
+            "MOTIQO-Content-OS/PACKAGE-MANIFEST.json",
             json.dumps(manifest, indent=2) + "\n",
         )
 
@@ -88,14 +88,14 @@ def main():
         if leaked:
             raise RuntimeError("Customer ZIP contains forbidden development/source files: " + ", ".join(leaked))
         required = [
-            "VI-RUSH-Content-OS/dist/package.json",
-            "VI-RUSH-Content-OS/dist/package-lock.json",
-            "VI-RUSH-Content-OS/Dockerfile",
-            "VI-RUSH-Content-OS/docker-compose.yml",
-            "VI-RUSH-Content-OS/.env.example",
-            "VI-RUSH-Content-OS/dist/server.mjs",
-            "VI-RUSH-Content-OS/dist/worker.mjs",
-            "VI-RUSH-Content-OS/PACKAGE-MANIFEST.json",
+            "MOTIQO-Content-OS/dist/package.json",
+            "MOTIQO-Content-OS/dist/package-lock.json",
+            "MOTIQO-Content-OS/Dockerfile",
+            "MOTIQO-Content-OS/docker-compose.yml",
+            "MOTIQO-Content-OS/.env.example",
+            "MOTIQO-Content-OS/dist/server.mjs",
+            "MOTIQO-Content-OS/dist/worker.mjs",
+            "MOTIQO-Content-OS/PACKAGE-MANIFEST.json",
         ]
         missing = [name for name in required if name not in names]
         if missing:
