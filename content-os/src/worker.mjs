@@ -27,13 +27,13 @@ import { downloadCustomMedia } from "./media/custom-downloader.mjs";
 
 const execFileAsync = promisify(execFile);
 const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
-const queueName = "vi-rush-content-os";
+const queueName = "motiqo-content-os";
 const licenseClient = new LicenseClient({ baseUrl:process.env.LICENSE_SERVER_URL, intervalMs:60_000 });
 
 async function assertActiveInstallationLicense() {
   const encryptedKey = await getSetting("license_key_cipher");
   const licenseKey = encryptedKey ? decryptSecret(encryptedKey) : String(process.env.LICENSE_KEY || "").trim();
-  if (!licenseKey) throw new Error("Background processing requires an activated VI RUSH license.");
+  if (!licenseKey) throw new Error("Background processing requires an activated MOTIQO license.");
   const dataDir = process.env.DATA_DIR || "/app/data";
   const persistentId = (await readFile(join(dataDir,"installation-id"),"utf8")).trim();
   let hostMachineId = "";
@@ -620,4 +620,4 @@ const worker = new Worker(queueName, async task => {
 
 worker.on("completed", task => console.log(JSON.stringify({ level:"info", event:"job_completed", jobId:task.id })));
 worker.on("failed", (task, error) => console.error(JSON.stringify({ level:"error", event:"job_failed", jobId:task?.id, error:String(error.message || error) })));
-console.log("VI RUSH Content OS worker listening on queue " + queueName);
+console.log("MOTIQO Content OS worker listening on queue " + queueName);
