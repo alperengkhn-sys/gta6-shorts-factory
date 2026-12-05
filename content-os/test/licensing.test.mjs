@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { LicenseClient } from "../src/licensing/client.mjs";
 
-test("license client sends the seller's existing activation contract and maps purchased plan", async () => {
+test("license client sends the MOTIQO activation contract and maps purchased plan", async () => {
   let request;
   const client=new LicenseClient({
-    baseUrl:"https://licenses.example/",
+    baseUrl:"https://sales.example.com/",
     fetchImpl:async (url,options)=>{
       request={url:String(url),body:JSON.parse(options.body)};
       return new Response(JSON.stringify({
@@ -15,10 +15,10 @@ test("license client sends the seller's existing activation contract and maps pu
     }
   });
   const result=await client.verify("MOTIQO-"+ "A".repeat(48),"b".repeat(64),true);
-  assert.equal(request.url,"https://licenses.example/api/licenses/verify");
+  assert.equal(request.url,"https://sales.example.com/api/licenses/verify");
   assert.equal(request.body.license_key,"MOTIQO-"+ "A".repeat(48));
   assert.equal(request.body.installation_id,"b".repeat(64));
-  assert.equal(request.body.product_code,"MOTIQO-FACTORY");
+  assert.equal(request.body.product_code,"MOTIQO-CONTENT-OS");
   assert.equal(request.body.product_version,"1.0.0");
   assert.equal(result.ok,true);
   assert.equal(result.plan,"studio");
@@ -27,7 +27,7 @@ test("license client sends the seller's existing activation contract and maps pu
 
 test("license client rejects seller revocation and does not infer an entitlement", async () => {
   const client=new LicenseClient({
-    baseUrl:"https://licenses.example",
+    baseUrl:"https://sales.example.com",
     fetchImpl:async()=>new Response(JSON.stringify({ok:false,reason:"license_revoked"}),{status:403})
   });
   const result=await client.verify("MOTIQO-"+ "B".repeat(48),"c".repeat(64),true);
