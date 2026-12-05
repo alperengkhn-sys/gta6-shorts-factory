@@ -1,4 +1,4 @@
-# VI RUSH Content OS
+# MOTIQO Content OS
 
 **Self-hosted content automation for creators, publishers and agencies.**
 
@@ -65,24 +65,20 @@ Scheduled pipelines can automate discovery, quality-gated rendering and publicat
 
 ### License and secret protection
 
-- Every customer receives an individually issued VI RUSH license key.
+- Every customer receives an individually issued MOTIQO license key.
 - The license is bound to a persistent installation UUID plus the host Linux machine ID and allows one active installation by default.
 - The API and background worker both periodically verify the same installation fingerprint with the seller license server; revoked or unavailable licenses block new background processing.
 - The license key and provider credentials are encrypted at rest using AES-256-GCM. The 32-byte encryption key remains in the customer's environment and is not included in the ZIP.
 - The customer ZIP contains protected/minified runtime bundles rather than the development source tree, tests or build scripts.
 - This is online license enforcement and code hardening, not unbreakable DRM. A buyer with root access and enough technical skill may still attempt to modify a self-hosted application.
 
-## Seller license issuance
+## License delivery and activation
 
-The seller issues one key per paid customer from the existing VI RUSH GTA6 Factory dashboard, in the **VI RUSH COMMERCIAL LICENSE SERVER** panel. Choose the plan ID matching the order:
+Paid orders are fulfilled through the separate MOTIQO seller commerce service. After Paddle confirms a completed one-time transaction, the seller service issues a unique `MOTIQO-` license key and emails it to the buyer. The service enforces one active installation per license.
 
-- Standard = Professional ($799)
-- Studio = Studio ($1,299)
-- Agency = Agency ($2,499)
+The license is perpetual. The purchase includes 12 months of updates and standard support; the installed release continues to work after that period. To move an installation to another server, contact the seller for authorized deactivation. Do not share or publish the key.
 
-Enter the customer/company label and set **allowed installations = 1**. Copy the one-time displayed key and deliver it through a secure channel. The seller license server must have `LICENSE_SERVER_ENABLED=true` and use the product code `VI-RUSH-FACTORY`.
-
-This release does not include online checkout or an automatic payment-to-license webhook. The seller verifies payment and issues the key manually. Revoke a key from the same panel if a sale is refunded or the license is abused.
+The product's `LICENSE_SERVER_URL` must point to the seller's independent MOTIQO license authority. It must not point to the seller's unrelated content automation or Twitch Worker.
 
 ## Installation
 
@@ -95,7 +91,7 @@ This release does not include online checkout or an automatic payment-to-license
 
 ### 1. Configure
 
-Extract the ZIP, open the `VI-RUSH-Content-OS` directory, and create the environment file:
+Extract the ZIP, open the `MOTIQO-Content-OS` directory, and create the environment file:
 
 ```bash
 cp .env.example .env
