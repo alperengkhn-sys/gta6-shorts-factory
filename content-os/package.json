@@ -12,8 +12,6 @@
     "build": "node scripts/build_bundle.mjs",
     "test": "node --test --test-concurrency=1",
     "check": "node --check src/server.mjs && node --check src/worker.mjs && node --check src/db.mjs && node --check src/security.mjs && node --check src/plans.mjs && node --check src/pipeline/engine.mjs && node --check src/connectors/catalog.mjs && node --check src/connectors/http-json.mjs && node --check src/connectors/rss.mjs && node --check src/connectors/twitch.mjs && node --check src/connectors/youtube.mjs && node --check src/connectors/runner.mjs && node --check src/publishing/catalog.mjs && node --check src/publishing/youtube.mjs && node --check src/publishing/instagram.mjs && node --check src/publishing/tiktok.mjs && node --check src/publishing/index.mjs && node --check src/ai/reviewer.mjs && node --check src/licensing/client.mjs && node --check src/licensing/identity.mjs && node --check src/media/segment-selector.mjs && node --check src/media/captions.mjs && node --check src/media/custom-downloader.mjs && node --check src/media/quality.mjs && node --check src/publishing/idempotency.mjs && node --check src/pipeline/automation-policy.mjs && node --check src/ai/video-reviewer.mjs",
-    "test:seller": "cd seller-commerce && node --test",
-    "check:seller": "node --check seller-commerce/src/server.mjs && node --check seller-commerce/src/core.mjs",
     "check:dist": "node --check dist/server.mjs && node --check dist/worker.mjs"
   },
   "dependencies": {
