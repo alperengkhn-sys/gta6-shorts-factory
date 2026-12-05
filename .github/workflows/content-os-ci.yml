@@ -1,4 +1,4 @@
-name: VI RUSH Content OS CI and package
+name: MOTIQO Content OS CI and package
 
 on:
   push:
@@ -73,34 +73,34 @@ jobs:
           npm run check:dist
 
       - name: Build container image
-        run: docker build -t vi-rush-content-os:ci .
+        run: docker build -t motiqo-content-os:ci .
 
       - name: Container runtime smoke test
         run: |
           set -euo pipefail
           cleanup() {
-            docker rm -f vrcos-api-smoke vrcos-worker-smoke >/dev/null 2>&1 || true
+            docker rm -f motiqo-api-smoke motiqo-worker-smoke >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
           KEY="AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
-          docker run -d --name vrcos-api-smoke --network host \
+          docker run -d --name motiqo-api-smoke --network host \
             -e PORT=8787 \
             -e ADMIN_PASSWORD=contentos-ci-admin \
             -e ENCRYPTION_KEY="$KEY" \
             -e DATABASE_URL="$DATABASE_URL" \
             -e REDIS_URL="$REDIS_URL" \
             -v /etc/machine-id:/host-machine-id:ro \
-            vi-rush-content-os:ci
-          docker run -d --name vrcos-worker-smoke --network host \
+            motiqo-content-os:ci
+          docker run -d --name motiqo-worker-smoke --network host \
             -e ADMIN_PASSWORD=contentos-ci-admin \
             -e ENCRYPTION_KEY="$KEY" \
             -e DATABASE_URL="$DATABASE_URL" \
             -e REDIS_URL="$REDIS_URL" \
-            -e LICENSE_SERVER_URL=https://gta6-shorts-engine.alperen-gkhn.workers.dev \
+            -e LICENSE_SERVER_URL=https://sales.example.com \
             -v /etc/machine-id:/host-machine-id:ro \
-            vi-rush-content-os:ci node dist/worker.mjs
+            motiqo-content-os:ci node dist/worker.mjs
           for _ in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:8787/api/v1/health > /tmp/vrcos-health.json; then
+            if curl --fail --silent http://127.0.0.1:8787/api/v1/health > /tmp/motiqo-health.json; then
               break
             fi
             sleep 2
@@ -108,15 +108,15 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          health=json.loads(Path("/tmp/vrcos-health.json").read_text())
+          health=json.loads(Path("/tmp/motiqo-health.json").read_text())
           assert health.get("ok") is True, health
-          assert health.get("product") == "VI RUSH Content OS", health
+          assert health.get("product") == "MOTIQO Content OS", health
           PY
           bad_status=$(curl --silent --output /dev/null --write-out "%{http_code}" -H "Content-Type: application/json" -d '{"password":"wrong"}' http://127.0.0.1:8787/api/v1/auth/login)
           test "$bad_status" = "401"
           good_status=$(curl --silent --output /tmp/vrcos-login.json --write-out "%{http_code}" -H "Content-Type: application/json" -d '{"password":"contentos-ci-admin"}' http://127.0.0.1:8787/api/v1/auth/login)
           test "$good_status" = "200"
-          docker logs vrcos-worker-smoke 2>&1 | grep -q "worker listening"
+          docker logs motiqo-worker-smoke 2>&1 | grep -q "worker listening"
           echo "API health, login rejection/acceptance, PostgreSQL, Redis and background worker smoke tests passed."
 
       - name: Build customer ZIP
@@ -127,25 +127,25 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
-          path = Path("dist/VI-RUSH-Content-OS-1.0.0.zip")
+          path = Path("dist/MOTIQO-Content-OS-1.0.0.zip")
           assert path.is_file() and path.stat().st_size > 50_000
           with ZipFile(path) as archive:
               names = archive.namelist()
-              assert "VI-RUSH-Content-OS/.env.example" in names
-              assert "VI-RUSH-Content-OS/PACKAGE-MANIFEST.json" in names
+              assert "MOTIQO-Content-OS/.env.example" in names
+              assert "MOTIQO-Content-OS/PACKAGE-MANIFEST.json" in names
               assert not any(name.endswith("/.env") or "/node_modules/" in name or name.endswith(".mp4") for name in names)
               assert not any("/src/" in name or "/test/" in name or "/scripts/" in name or name.endswith(".map") for name in names)
-              assert "VI-RUSH-Content-OS/dist/server.mjs" in names
-              assert "VI-RUSH-Content-OS/dist/worker.mjs" in names
-              assert "VI-RUSH-Content-OS/dist/package.json" in names
-              assert "VI-RUSH-Content-OS/dist/package-lock.json" in names
+              assert "MOTIQO-Content-OS/dist/server.mjs" in names
+              assert "MOTIQO-Content-OS/dist/worker.mjs" in names
+              assert "MOTIQO-Content-OS/dist/package.json" in names
+              assert "MOTIQO-Content-OS/dist/package-lock.json" in names
           print(f"Verified {len(names)} ZIP entries; {path.stat().st_size} bytes")
           PY
 
       - name: Upload installable package
         uses: actions/upload-artifact@v4
         with:
-          name: VI-RUSH-Content-OS-1.0.0
-          path: content-os/dist/VI-RUSH-Content-OS-1.0.0.zip
+          name: MOTIQO-Content-OS-1.0.0
+          path: content-os/dist/MOTIQO-Content-OS-1.0.0.zip
           if-no-files-found: error
           retention-days: 90
