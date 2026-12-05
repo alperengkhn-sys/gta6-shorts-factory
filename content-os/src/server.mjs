@@ -26,7 +26,7 @@ import { validateAutomationSettings } from "./pipeline/automation-policy.mjs";
 
 const PORT = Number(process.env.PORT || 8787);
 const DATA_DIR = process.env.DATA_DIR || "/app/data";
-const QUEUE_NAME = "vi-rush-content-os";
+const QUEUE_NAME = "motiqo-content-os";
 const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
 const queue = new Queue(QUEUE_NAME, { connection: redis });
 const licenseClient = new LicenseClient({ baseUrl: process.env.LICENSE_SERVER_URL });
@@ -285,7 +285,7 @@ async function route(req, res) {
   if (method === "POST" && path === "/api/v1/license/activate") {
     const body = await readBody(req);
     const key = String(body.licenseKey || "").trim().toUpperCase();
-    if (!/^VI-RUSH-[A-F0-9]{48}$/.test(key)) return sendJson(res, 400, { error:"License key format is invalid." });
+    if (!/^MOTIQO-[A-F0-9]{48}$/.test(key)) return sendJson(res, 400, { error:"License key format is invalid." });
     const checked = await licenseClient.verify(key, await installationId(), true);
     if (!checked.ok) return sendJson(res, 403, { error:"License activation was rejected.", reason:checked.reason });
     await setSetting("license_key_cipher", encryptSecret(key));
@@ -302,7 +302,7 @@ async function route(req, res) {
   }
 
   const license = await currentLicense();
-  if (!license.ok) return sendJson(res, 402, { error:"A valid VI RUSH license is required.", reason:license.reason });
+  if (!license.ok) return sendJson(res, 402, { error:"A valid MOTIQO license is required.", reason:license.reason });
   const plan = normalizePlan(license.plan);
 
   if(method==="GET"&&path==="/api/v1/workspaces"){
@@ -770,7 +770,7 @@ async function main() {
   });
   const scheduler = setInterval(() => scheduleDuePipelines().catch(error => console.error(JSON.stringify({level:"error",event:"scheduler_error",error:String(error.message||error)}))), 30000);
   scheduler.unref();
-  server.listen(PORT, "0.0.0.0", () => console.log("VI RUSH Content OS API listening on " + PORT));
+  server.listen(PORT, "0.0.0.0", () => console.log("MOTIQO Content OS API listening on " + PORT));
   const shutdown = async () => { clearInterval(scheduler); server.close(); await queue.close(); await redis.quit(); await pool.end(); process.exit(0); };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
