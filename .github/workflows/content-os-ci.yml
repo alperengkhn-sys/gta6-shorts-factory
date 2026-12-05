@@ -99,7 +99,7 @@ jobs:
             -e LICENSE_SERVER_URL=https://gta6-shorts-engine.alperen-gkhn.workers.dev \
             -v /etc/machine-id:/host-machine-id:ro \
             vi-rush-content-os:ci node dist/worker.mjs
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8787/api/v1/health > /tmp/vrcos-health.json; then
               break
             fi
