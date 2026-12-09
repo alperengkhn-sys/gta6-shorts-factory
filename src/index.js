@@ -14,18 +14,18 @@ import {
   batchCompletionStatus
 } from "./render-batch-policy.mjs";
 
-const VERSION = "GTA6-FACTORY-8.0-AUTO-SMALL-CREATOR";
+const VERSION = "GTA6-FACTORY-8.1-GLOBAL-CLIP-DISCOVERY";
 // Production is started only by the once-daily Worker cron.
 const MIN_AUTOMATIC_PUBLISHES_PER_CYCLE = MIN_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_RENDERS_PER_CYCLE = MAX_BATCH_PUBLISHES;
 const MAX_AUTOMATIC_ATTEMPTS_PER_CYCLE = MAX_BATCH_ATTEMPTS;
 
 const HTML = String.raw`<!doctype html>
-<title>GTA6 Shorts Factory 8.0</title>
+<title>GTA6 Shorts Factory 8.1</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b0d12;color:#e8eaf0;font:14px Arial}main{max-width:1150px;margin:30px auto;padding:0 16px}h1{font-size:27px}h2{font-size:18px;margin-top:25px}.panel{background:#141923;border:1px solid #293243;border-radius:12px;padding:18px;margin:14px 0}.muted{color:#9299a8}button{background:#8b5cf6;color:white;border:0;padding:11px 15px;border-radius:7px;cursor:pointer;margin:4px;font-weight:bold}.secondary{background:#30394a}input{background:#0d1119;border:1px solid #343d4d;color:white;padding:11px;border-radius:7px;width:100%;margin:7px 0}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.stat{background:#0e131d;padding:15px;border-radius:9px}.stat strong{display:block;font-size:26px;margin-top:8px}.notice{background:#202b3a;padding:12px;border-radius:8px;margin-top:12px;white-space:pre-wrap}.hidden{display:none}.status-ok{color:#86efac;font-weight:bold}.status-warn{color:#facc15;font-weight:bold}.status-bad{color:#f87171;font-weight:bold}.mini{font-size:12px;color:#9aa3b2}.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid #293140;vertical-align:top}th{color:#aeb8ca}textarea{width:100%;min-height:300px;background:#0d1119;color:white;border:1px solid #343d4d;padding:10px;border-radius:7px;line-height:1.5}a{color:#b69aff}.detail-box{background:#0e131d;border:1px solid #30394a;border-radius:9px;padding:15px;margin-top:12px}.detail-box h3{margin-top:0}.view-button{background:#30394a}.button-link{display:inline-block;background:#166534;color:white;text-decoration:none;padding:8px 11px;border-radius:7px;font-weight:600;font-size:13px}.draft-select{width:18px;height:18px;accent-color:#8b5cf6}
 </style></head><body><main>
-<h1>GTA6 SHORTS FACTORY</h1><div class="muted">GTA6-FACTORY-8.0 · Small-Creator Twitch Discovery · Automatic 5–10 Shorts Target · Public YouTube Publishing</div>
+<h1>GTA6 SHORTS FACTORY</h1><div class="muted">GTA6-FACTORY-8.1 · Global GTA VI Clip Discovery · Automatic 5–10 Shorts Target · Public YouTube Publishing</div>
 <section id="login" class="panel hidden"><h2>Panel girişi</h2><input id="password" type="password" placeholder="APP_PASSWORD"><button id="loginBtn">Giriş yap</button><div id="loginMsg" class="notice hidden"></div></section>
 <div id="app" class="hidden">
 <section class="panel" id="quickClipPanel" style="border:2px solid #16a34a;background:#102019;padding:22px"><h2 style="margin-top:0">TWITCH KLİBİNİ FABRİKAYA GÖNDER</h2><p class="muted">Fabrika GTA VI kliplerini Twitch'te otomatik keşfeder ve 9:16 Shorts'a dönüştürür. Otomatik public yayın açıktır; ancak küçük yayıncı, GTA VI, medya kalitesi ve tekrar kontrollerini geçen kaynaklar otomatik yüklenir. Her yayıncı için ayrı onay formu istenmez.</p><input id="quickClipUrl" type="url" placeholder="https://www.twitch.tv/.../clip/..."><button id="quickClipProduce" style="width:100%;padding:15px;font-size:15px;background:#16a34a">FABRİKAYA GÖNDER VE YAYINLA</button><div id="quickClipResult" class="notice hidden"></div><div id="quickClipDownloadStatus" class="notice">MP4, ZIP ve YouTube bağlantısı burada gösterilecek.</div></section>
@@ -38,7 +38,7 @@ const HTML = String.raw`<!doctype html>
 <button type="button" id="twitchConnectBtn" style="display:none" aria-hidden="true">Optional Twitch API connection</button>
 <p class="muted">Her yayıncıdan tek tek onay veya editör erişimi istenmez. GTA VI, küçük yayıncı, klip kalitesi, tekrar ve başlık kontrollerini geçen kaynaklar otomatik üretim havuzuna girer.</p>
 </section>
-<section class="panel"><h2>Twitch kaynak alma</h2><p class="muted">Günlük otomasyon Türkiye saatiyle 07:00'de çalışır ve uygun kaynaklar arasında 5–10 public Shorts hedefler. Kaynak sayısı veya YouTube sınırları yeterli değilse eksik sayı uydurulmaz; bulunan uygun kliplerle batch tamamlanır.</p></section>
+<section class="panel"><h2>Twitch kaynak alma</h2><p class="muted">Günlük otomasyon Türkiye saatiyle 07:00'de son 7 günün GTA VI kliplerini tüm yayıncılardan tarar; yayıncının o anda canlı olması gerekmez. Uygun kaynaklar arasında 5–10 public Shorts hedefler. Kaynak sayısı veya YouTube sınırları yeterli değilse eksik sayı uydurulmaz; bulunan uygun kliplerle batch tamamlanır.</p></section>
 
 <section class="panel"><h2>Manuel kaynak ekle</h2><input id="url" placeholder="Klip URL"><input id="creator" placeholder="Yayıncı adı"><input id="title" placeholder="Klip başlığı"><button id="add">Kaynak ekle</button></section>
 <section class="panel"><h2>Kaynaklar</h2><div class="wrap"><table><thead><tr><th>Yayıncı / Klip</th><th>Puan</th><th>Medya analizi</th><th>GTA VI durumu</th><th>Kaynak</th></tr></thead><tbody id="sourceRows"></tbody></table></div></section>
