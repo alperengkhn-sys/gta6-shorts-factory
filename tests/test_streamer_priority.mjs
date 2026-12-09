@@ -40,7 +40,10 @@ import {
   MAX_SMALL_CREATOR_CLIP_FETCHES,
   MAX_DISCOVERY_EXTERNAL_REQUEST_BUDGET,
   DISCOVERY_FIXED_EXTERNAL_REQUEST_RESERVE,
+  MAX_DISCOVERY_GAME_CLIP_PAGES,
+  MAX_DISCOVERY_BROADCASTER_LOOKUPS,
   MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE,
+  isEligibleRecentGameClip,
   isSmallCreatorLiveChannel,
   isSmallCreatorProfile,
   isExcludedHighProfileGta6Channel,
@@ -90,14 +93,17 @@ test("only clips with an explicit nonnegative view count at or below 15k pass", 
 });
 
 
-test("only low-viewer GTA VI live channels enter small creator discovery", () => {
+test("global recent-game clip discovery is bounded and keeps the small-channel limits", () => {
   assert.equal(MAX_SMALL_CREATOR_LIVE_VIEWERS, 750);
   assert.equal(MAX_SMALL_CREATOR_PROFILE_CHECKS, 12);
   assert.equal(MAX_SMALL_CREATOR_CLIP_FETCHES, 12);
+  assert.equal(MAX_DISCOVERY_GAME_CLIP_PAGES, 8);
+  assert.equal(MAX_DISCOVERY_BROADCASTER_LOOKUPS, 100);
   assert.ok(
     DISCOVERY_FIXED_EXTERNAL_REQUEST_RESERVE
-      + MAX_SMALL_CREATOR_PROFILE_CHECKS
-      + MAX_SMALL_CREATOR_CLIP_FETCHES
+      + MAX_DISCOVERY_GAME_CLIP_PAGES
+      + 2 // one broadcaster-profile batch and one live-stream batch
+      + MAX_SMALL_CREATOR_PROFILE_CHECKS // at most one follower-total request per candidate
       <= MAX_DISCOVERY_EXTERNAL_REQUEST_BUDGET
   );
   assert.equal(MAX_DISCOVERY_EXTERNAL_REQUEST_BUDGET, 40);
@@ -107,4 +113,24 @@ test("only low-viewer GTA VI live channels enter small creator discovery", () =>
   assert.equal(isSmallCreatorLiveChannel({game_id:"other",viewer_count:10,is_live:true}, "gta6-id"), false);
   assert.equal(isSmallCreatorLiveChannel({game_id:"gta6-id",viewer_count:20,is_live:false}, "gta6-id"), false);
   assert.equal(isSmallCreatorLiveChannel({game_id:"gta6-id",viewer_count:null,is_live:true}, "gta6-id"), false);
+});
+
+test("recent GTA VI clip feed accepts offline creators but enforces game, date, views and duration", () => {
+  const start = Date.parse("2026-12-01T00:00:00Z");
+  const end = Date.parse("2026-12-08T00:00:00Z");
+  const clip = {
+    id: "recent-clip",
+    broadcaster_id: "123",
+    game_id: "gta6-id",
+    created_at: "2026-12-07T12:00:00Z",
+    view_count: 1200,
+    duration: 58.4,
+  };
+  assert.equal(isEligibleRecentGameClip(clip, "gta6-id", start, end), true);
+  assert.equal(isEligibleRecentGameClip({...clip, game_id:"other"}, "gta6-id", start, end), false);
+  assert.equal(isEligibleRecentGameClip({...clip, view_count:15001}, "gta6-id", start, end), false);
+  assert.equal(isEligibleRecentGameClip({...clip, duration:24.9}, "gta6-id", start, end), false);
+  assert.equal(isEligibleRecentGameClip({...clip, created_at:"2026-11-30T23:59:59Z"}, "gta6-id", start, end), false);
+  assert.equal(isEligibleRecentGameClip({...clip, created_at:"bad-date"}, "gta6-id", start, end), false);
+  assert.equal(isEligibleRecentGameClip({...clip, broadcaster_id:""}, "gta6-id", start, end), false);
 });
