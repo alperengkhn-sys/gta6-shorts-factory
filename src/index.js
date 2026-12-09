@@ -1,4 +1,4 @@
-import { isSelfDeclaredWomanProfile, GTA6_DISCOVERY_CHANNEL_LOGINS, GTA6_DISCOVERY_CLIP_IDS, isExcludedHighProfileGta6Channel, isSmallCreatorProfile, isSmallCreatorLiveChannel, isWithinDiscoveryReachLimit, MAX_SMALL_CREATOR_FOLLOWERS, MAX_SMALL_CREATOR_LIVE_VIEWERS, MAX_SMALL_CREATOR_PROFILE_CHECKS, MAX_SMALL_CREATOR_CLIP_FETCHES, MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE, MAX_DISCOVERY_CLIP_VIEWS } from "./streamer-priority.mjs";
+import { isSelfDeclaredWomanProfile, GTA6_DISCOVERY_CLIP_IDS, isExcludedHighProfileGta6Channel, isSmallCreatorProfile, isWithinDiscoveryReachLimit, isEligibleRecentGameClip, MAX_SMALL_CREATOR_FOLLOWERS, MAX_SMALL_CREATOR_LIVE_VIEWERS, MAX_SMALL_CREATOR_PROFILE_CHECKS, MAX_SMALL_CREATOR_CLIP_FETCHES, MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE, MAX_DISCOVERY_CLIP_VIEWS, MAX_DISCOVERY_GAME_CLIP_PAGES, MAX_DISCOVERY_BROADCASTER_LOOKUPS } from "./streamer-priority.mjs";
 import { scoreClip, rankCreatorClips } from "./clip-scoring.mjs";
 import { buildYouTubeMetadata } from "./youtube-seo.mjs";
 import { LICENSE_PRODUCT_CODE, licenseState, canAllocateActivation } from "./license-policy.mjs";
@@ -580,16 +580,21 @@ async function discover(db,env){
  const token=await twitchToken(env);
  const gameId=await getGta6GameId(env,token);
  if(!gameId)return{error:"Twitch GTA VI kategorisi bulunamadı; keşif güvenli şekilde durduruldu.",game_id:null};
+
  const now=new Date();
  const startedAt=new Date(now.getTime()-7*24*60*60*1000);
- const discoveryWindow="&started_at="+encodeURIComponent(startedAt.toISOString())+"&ended_at="+encodeURIComponent(now.toISOString());
- let clips=0,saved=0,duplicates=0,refreshed_existing=0,filtered=0,high_reach_filtered=0,short_duration=0,wrong_category=0;
- let category_pages_scanned=0,category_clips_scanned=0,profile_lookup_errors=0,channel_fallback_clips=0;
+ const startedAtMs=startedAt.getTime(),endedAtMs=now.getTime();
+ const dateParams={started_at:startedAt.toISOString(),ended_at:now.toISOString()};
+
+ let clips=0,saved=0,duplicates=0,refreshed_existing=0,filtered=0;
+ let high_reach_filtered=0,short_duration=0,wrong_category=0,title_quality_filtered=0;
+ let category_pages_scanned=0,category_clips_scanned=0,profile_lookup_errors=0;
  let small_creator_candidates_checked=0,small_creator_candidates_accepted=0,small_creator_followers_unavailable=0;
  let large_creator_filtered=0,creator_clip_cap_filtered=0,small_creator_live_channels_found=0;
- let seeded_creator_channels_checked=GTA6_DISCOVERY_CHANNEL_LOGINS.length,seeded_creator_profiles_verified=0,seeded_clips_found=0,seeded_creator_lookup_errors=0;
- const profiles=new Map(),searchChannels=new Map(),liveStreams=new Map(),seedClips=[],seedProfileIds=new Set();
- const creators=new Map(),femaleMatched=[];
+ let seeded_clips_found=0,seeded_creator_lookup_errors=0;
+ const profiles=new Map(),liveStreams=new Map(),clipsByBroadcaster=new Map();
+ const creators=new Map(),femaleMatched=[],seededBroadcasterIds=new Set();
+
  let followerAuth=null;
  try{
   const connected=await userTwitchToken(db,env);
@@ -597,104 +602,146 @@ async function discover(db,env){
  }catch(error){
   small_creator_followers_unavailable++;
  }
- // Twitch Search Channels with live_only=true matches the category name, not only channel names.
- // Two overlapping searches are used to widen the GTA VI live-channel sample.
- const searchQueries=["Grand Theft Auto VI","GTA VI"];
- for(const query of searchQueries){
-  let cursor=null;
-  for(let pageIndex=0;pageIndex<1;pageIndex++){
-   const params=new URLSearchParams({query,live_only:"true",first:"100"});
-   if(cursor)params.set("after",cursor);
-   const page=await twitchGetPage("https://api.twitch.tv/helix/search/channels?"+params.toString(),env,token);
-   category_pages_scanned++;
-   for(const channel of page.items){
-    const id=String(channel.id||"");
-    if(!id||!channel.is_live||String(channel.game_id||"")!==String(gameId))continue;
-    if(!searchChannels.has(id))searchChannels.set(id,channel);
+
+ // Query GTA VI clips globally, not only channels that happen to be live at 07:00.
+ // Twitch Get Clips(game_id=...) returns clips across broadcasters in descending view count.
+ let cursor=null;
+ for(let pageIndex=0;pageIndex<MAX_DISCOVERY_GAME_CLIP_PAGES;pageIndex++){
+  const params=new URLSearchParams({
+   game_id:String(gameId),
+   first:"100",
+   started_at:dateParams.started_at,
+   ended_at:dateParams.ended_at
+  });
+  if(cursor)params.set("after",cursor);
+  const page=await twitchGetPage("https://api.twitch.tv/helix/clips?"+params.toString(),env,token);
+  category_pages_scanned++;
+  category_clips_scanned+=page.items.length;
+  for(const clip of page.items){
+   if(!isEligibleRecentGameClip(clip,gameId,startedAtMs,endedAtMs)){
+    const viewCount=Number(clip?.view_count);
+    const duration=Number(clip?.duration);
+    if(Number.isFinite(viewCount)&&viewCount>MAX_DISCOVERY_CLIP_VIEWS)high_reach_filtered++;
+    else if(!Number.isFinite(duration)||duration<25||duration>175)short_duration++;
+    else if(String(clip?.game_id||"")!==String(gameId))wrong_category++;
+    filtered++;
+    continue;
    }
-   cursor=page.cursor;
-   if(!cursor)break;
+   const title=String(clip.title||"").trim();
+   const creatorName=String(clip.broadcaster_name||"Unknown");
+   const metadata=buildYouTubeMetadata({originalTitle:title,creatorName});
+   if(!metadata.qualityPass){
+    title_quality_filtered++;filtered++;
+    continue;
+   }
+   const broadcasterId=String(clip.broadcaster_id);
+   if(!clipsByBroadcaster.has(broadcasterId))clipsByBroadcaster.set(broadcasterId,[]);
+   const list=clipsByBroadcaster.get(broadcasterId);
+   if(!list.some(existing=>String(existing.id)===String(clip.id))){
+    list.push(clip);
+    clips++;
+   }
   }
+  cursor=page.cursor;
+  if(!cursor)break;
  }
- // Resolve explicit reference channels as offline seeds too; they still face the same follower and clip caps.
- if(GTA6_DISCOVERY_CHANNEL_LOGINS.length){
-  const loginParams=new URLSearchParams();
-  for(const login of GTA6_DISCOVERY_CHANNEL_LOGINS)loginParams.append("login",login);
-  try{
-   const users=await twitchGet("https://api.twitch.tv/helix/users?"+loginParams.toString(),env,token);
-   for(const user of users){
-    if(!user.id)continue;
-    const id=String(user.id);seedProfileIds.add(id);profiles.set(id,user);
-    if(!searchChannels.has(id))searchChannels.set(id,{id,broadcaster_login:user.login,display_name:user.display_name,game_id:"",game_name:"",is_live:false});
-   }
-  }catch(error){seeded_creator_lookup_errors++;}
- }
- // Keep the supplied Dinah clip as a seed, but it must pass the exact same small-creator tests.
+
+ // Preserve the explicitly supplied clip as an extra seed, but it must pass the
+ // same game/date/view/duration/title rules as every result in the global feed.
  for(const clipId of GTA6_DISCOVERY_CLIP_IDS){
   try{
    const rows=await twitchGet("https://api.twitch.tv/helix/clips?id="+encodeURIComponent(clipId),env,token);
    const clip=rows[0];
-   if(clip?.id){
-    seedClips.push(clip);
-    seeded_clips_found++;
-    const id=String(clip.broadcaster_id||"");
-    if(id)seedProfileIds.add(id);
-    if(id&&!searchChannels.has(id))searchChannels.set(id,{
-     id,broadcaster_login:"",display_name:clip.broadcaster_name||"",
-     game_id:clip.game_id||"",game_name:"Grand Theft Auto VI",is_live:false
-    });
+   if(!clip?.id)continue;
+   seeded_clips_found++;
+   const title=String(clip.title||"").trim();
+   const metadata=buildYouTubeMetadata({originalTitle:title,creatorName:clip.broadcaster_name||"Unknown"});
+   if(!isEligibleRecentGameClip(clip,gameId,startedAtMs,endedAtMs)||!metadata.qualityPass){
+    filtered++;
+    continue;
    }
-  }catch(error){seeded_creator_lookup_errors++;}
+   const broadcasterId=String(clip.broadcaster_id);
+   if(!clipsByBroadcaster.has(broadcasterId))clipsByBroadcaster.set(broadcasterId,[]);
+   const list=clipsByBroadcaster.get(broadcasterId);
+   if(!list.some(existing=>String(existing.id)===String(clip.id))){
+    list.push(clip);
+    seededBroadcasterIds.add(broadcasterId);
+    clips++;
+   }
+  }catch(error){
+   seeded_creator_lookup_errors++;
+  }
  }
- // Resolve broadcaster metadata in batches of 100 IDs.
- const candidateIds=[...new Set([...seedProfileIds,...searchChannels.keys()])].slice(0,200);
- for(let i=0;i<candidateIds.length;i+=100){
+
+ // Rank each broadcaster's clips by event specificity and format, then resolve
+ // up to 100 actual profile IDs in one Helix request. No follower/clip lookup is
+ // made separately for every broadcaster.
+ const creatorGroups=[...clipsByBroadcaster.entries()].map(([id,items])=>{
+  const ranked=rankCreatorClips(items);
+  const top=ranked[0]||{};
+  const topScore=top.id?scoreClip(top.title,top.view_count,top.duration).score:0;
+  const newest=Math.max(0,...ranked.map(item=>Date.parse(String(item.created_at||""))||0));
+  return{id,clips:ranked,best_score:topScore,newest};
+ }).sort((a,b)=>b.best_score-a.best_score||b.newest-a.newest||a.id.localeCompare(b.id));
+ const candidateIds=creatorGroups.slice(0,MAX_DISCOVERY_BROADCASTER_LOOKUPS).map(row=>row.id);
+ const groupById=new Map(creatorGroups.map(row=>[row.id,row]));
+
+ if(candidateIds.length){
   const params=new URLSearchParams();
-  for(const id of candidateIds.slice(i,i+100))params.append("id",id);
+  for(const id of candidateIds)params.append("id",id);
   try{
    const users=await twitchGet("https://api.twitch.tv/helix/users?"+params.toString(),env,token);
    for(const user of users)if(user.id)profiles.set(String(user.id),user);
-  }catch(error){profile_lookup_errors++;}
- }
- seeded_creator_profiles_verified=[...seedProfileIds].filter(id=>profiles.has(id)).length;
- // Use active stream viewer counts as a second small-channel signal.
- for(let i=0;i<candidateIds.length;i+=100){
-  const params=new URLSearchParams({first:"100"});
-  for(const id of candidateIds.slice(i,i+100))params.append("user_id",id);
-  try{
-   const streams=await twitchGet("https://api.twitch.tv/helix/streams?"+params.toString(),env,token);
-   for(const stream of streams){
-    if(String(stream.game_id||"")!==String(gameId))continue;
-    liveStreams.set(String(stream.user_id),stream);
-   }
-  }catch(error){profile_lookup_errors++;}
- }
- // Explicit self-description is only a ranking hint. It never substitutes for the small-channel gate.
- const candidateRows=[];
- for(const [id,profile] of profiles){
-  const searchRow=searchChannels.get(id)||{};
-  const stream=liveStreams.get(id)||null;
-  const fromSeed=seedProfileIds.has(id)||seedClips.some(clip=>String(clip.broadcaster_id||"")===id);
-  const isLive=!!stream&&!!searchRow.is_live;
-  if(!isLive&&!fromSeed)continue;
-  const viewerCount=stream?Number(stream.viewer_count):0;
-  if(isLive&&!isSmallCreatorLiveChannel({game_id:stream.game_id,viewer_count:viewerCount,is_live:true},gameId)){
-   large_creator_filtered++;continue;
+  }catch(error){
+   profile_lookup_errors++;
   }
-  if(isExcludedHighProfileGta6Channel(profile.login||searchRow.broadcaster_login)){
-   large_creator_filtered++;continue;
+
+  // Check current live audiences once in a single batched request. Offline
+  // creators remain eligible; only a currently live audience over the cap is rejected.
+  const streamParams=new URLSearchParams({first:"100"});
+  for(const id of candidateIds)streamParams.append("user_id",id);
+  try{
+   const streams=await twitchGet("https://api.twitch.tv/helix/streams?"+streamParams.toString(),env,token);
+   for(const stream of streams)if(stream.user_id)liveStreams.set(String(stream.user_id),stream);
+  }catch(error){
+   profile_lookup_errors++;
+  }
+ }
+
+ const candidateRows=[];
+ for(const id of candidateIds){
+  const profile=profiles.get(id);
+  if(!profile)continue;
+  if(isExcludedHighProfileGta6Channel(profile.login)){
+   large_creator_filtered++;
+   continue;
   }
   const broadcasterType=String(profile.broadcaster_type||"").trim().toLowerCase();
-  if(broadcasterType!=="affiliate"&&broadcasterType!==""){
-   large_creator_filtered++;continue;
+  if(broadcasterType!==""&&broadcasterType!=="affiliate"){
+   large_creator_filtered++;
+   continue;
   }
-  candidateRows.push({id,profile,viewerCount,isLive,priority:isSelfDeclaredWomanProfile(profile)});
+  const stream=liveStreams.get(id)||null;
+  const viewerCount=stream?Number(stream.viewer_count):0;
+  if(stream&&(!Number.isFinite(viewerCount)||viewerCount<0||viewerCount>MAX_SMALL_CREATOR_LIVE_VIEWERS)){
+   large_creator_filtered++;
+   continue;
+  }
+  const group=groupById.get(id);
+  if(!group||!group.clips.length)continue;
+  candidateRows.push({
+   id,profile,viewerCount,isLive:!!stream,
+   priority:isSelfDeclaredWomanProfile(profile),
+   clips:group.clips,best_score:group.best_score
+  });
  }
  candidateRows.sort((a,b)=>{
   if(a.priority!==b.priority)return a.priority?-1:1;
+  if(a.best_score!==b.best_score)return b.best_score-a.best_score;
   return a.viewerCount-b.viewerCount||String(a.profile.login||"").localeCompare(String(b.profile.login||""));
  });
  small_creator_live_channels_found=candidateRows.filter(row=>row.isLive).length;
+
  const checkedCandidates=candidateRows.slice(0,MAX_SMALL_CREATOR_PROFILE_CHECKS);
  const followerResults=[];
  if(followerAuth){
@@ -712,28 +759,21 @@ async function discover(db,env){
  const accepted=followerResults.filter(row=>{
   small_creator_candidates_checked++;
   if(row.followers===null||row.followers===undefined){
-   small_creator_followers_unavailable++;return false;
+   small_creator_followers_unavailable++;
+   return false;
   }
   if(!isSmallCreatorProfile(row.profile,row.followers)){
-   large_creator_filtered++;return false;
+   large_creator_filtered++;
+   return false;
   }
   small_creator_candidates_accepted++;
   return true;
  }).sort((a,b)=>{
   if(a.priority!==b.priority)return a.priority?-1:1;
-  return a.viewerCount-b.viewerCount||a.followers-b.followers;
+  return a.followers-b.followers||b.best_score-a.best_score;
  }).slice(0,MAX_SMALL_CREATOR_CLIP_FETCHES);
- const smallCreatorFollowersById=new Map();
- for(const row of accepted)smallCreatorFollowersById.set(row.id,row.followers);
- const seedByBroadcaster=new Map();
- for(const clip of seedClips){
-  const id=String(clip.broadcaster_id||"");
-  if(!id)continue;
-  if(!seedByBroadcaster.has(id))seedByBroadcaster.set(id,[]);
-  seedByBroadcaster.get(id).push(clip);
- }
+
  async function saveSmallCreatorClip(clip,creator){
-  clips++;
   const profile=creator.profile;
   const followers=creator.followers;
   if(!isSmallCreatorProfile(profile,followers)){filtered++;large_creator_filtered++;return false;}
@@ -741,8 +781,10 @@ async function discover(db,env){
   const clipDuration=Number(clip.duration||0);
   if(!Number.isFinite(clipDuration)||clipDuration<25||clipDuration>175){filtered++;short_duration++;return false;}
   if(String(clip.game_id||"")!==String(gameId)){filtered++;wrong_category++;return false;}
-  const title=String(clip.title||"Untitled clip");
+  const title=String(clip.title||"Untitled clip").trim();
   const creatorName=String(profile.display_name||clip.broadcaster_name||profile.login||"Unknown");
+  const metadata=buildYouTubeMetadata({originalTitle:title,creatorName});
+  if(!metadata.qualityPass){filtered++;title_quality_filtered++;return false;}
   const clipUrl="https://clips.twitch.tv/"+String(clip.id||"").trim();
   if(!clipUrl||!clip.id){filtered++;return false;}
   const exists=await db.prepare("SELECT id FROM sources WHERE twitch_clip_id=? OR source_url=? LIMIT 1").bind(clip.id,clipUrl).first();
@@ -759,55 +801,39 @@ async function discover(db,env){
   saved++;creators.set(creator.id,creatorName);
   return true;
  }
- const acceptedCreatorClipCounts=new Map();
+
  for(const creator of accepted){
-  let page;
-  try{
-   page=await twitchGetPage(
-    "https://api.twitch.tv/helix/clips?broadcaster_id="+encodeURIComponent(creator.id)+"&first=100"+discoveryWindow,
-    env,token
-   );
-  }catch(error){
-   seeded_creator_lookup_errors++;continue;
-  }
-  channel_fallback_clips+=page.items.length;
-  category_clips_scanned+=page.items.length;
-  const clipsById=new Map();
-  for(const clip of page.items)if(clip?.id)clipsById.set(String(clip.id),clip);
-  for(const clip of seedByBroadcaster.get(creator.id)||[]){
-   const created=Date.parse(String(clip?.created_at||""));
-   if(clip?.id&&Number.isFinite(created)&&created>=startedAt.getTime())clipsById.set(String(clip.id),clip);
-  }
-  const ordered=rankCreatorClips(
-   [...clipsById.values()].filter(clip=>String(clip.game_id||"")===String(gameId))
-  );
   let acceptedForCreator=0;
-  for(const clip of ordered){
+  for(const clip of creator.clips){
    if(acceptedForCreator>=MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE){
-    creator_clip_cap_filtered++;continue;
+    creator_clip_cap_filtered++;
+    continue;
    }
-   const wasSaved=saved+refreshed_existing;
+   const before=saved+refreshed_existing;
    const acceptedClip=await saveSmallCreatorClip(clip,creator);
-   if(acceptedClip&&saved+refreshed_existing>wasSaved){
-    acceptedForCreator++;
-    acceptedCreatorClipCounts.set(creator.id,acceptedForCreator);
-   }
+   if(acceptedClip&&saved+refreshed_existing>before)acceptedForCreator++;
   }
   if(creator.priority)femaleMatched.push(creator.profile.display_name||creator.profile.login||creator.id);
  }
  return{
-  creators:creators.size,clips,saved,duplicates,refreshed_existing,filtered,high_reach_filtered,short_duration,wrong_category,
-  large_creator_filtered,creator_clip_cap_filtered,channel_fallback_clips,
+  creators:creators.size,clips,saved,duplicates,refreshed_existing,filtered,
+  high_reach_filtered,short_duration,wrong_category,title_quality_filtered,
+  large_creator_filtered,creator_clip_cap_filtered,channel_fallback_clips:0,
+  global_game_clips_scanned:category_clips_scanned,
+  candidate_broadcasters_found:clipsByBroadcaster.size,
+  broadcasters_profiled:profiles.size,
   female_streamers_found:femaleMatched.length,female_streamers_matched:femaleMatched,
   female_clips_seen:0,category_pages_scanned,category_clips_scanned,profile_lookup_errors,
   female_candidate_channels_checked:0,female_candidate_profiles_verified:0,female_candidate_clips_scanned:0,
   female_candidate_clips_added:0,female_candidate_lookup_errors:0,
-  seeded_creator_channels_checked,seeded_creator_profiles_verified,seeded_creator_clips_scanned:seedClips.length,
-  seeded_creator_clips_added:seedClips.length,seeded_creator_lookup_errors,seeded_clips_found,
+  seeded_creator_channels_checked:0,seeded_creator_profiles_verified:[...seededBroadcasterIds].filter(id=>profiles.has(id)).length,
+  seeded_creator_clips_scanned:seeded_clips_found,seeded_creator_clips_added:seededBroadcasterIds.size,
+  seeded_creator_lookup_errors,seeded_clips_found,
   small_creator_candidates_checked,small_creator_candidates_accepted,small_creator_followers_unavailable,
   small_creator_live_channels_found,max_small_creator_live_viewers:MAX_SMALL_CREATOR_LIVE_VIEWERS,
   max_small_creator_followers:MAX_SMALL_CREATOR_FOLLOWERS,max_discovery_clip_views:MAX_DISCOVERY_CLIP_VIEWS,
-  max_clips_per_creator:MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE,discovery_window_days:7,game_id:gameId
+  max_clips_per_creator:MAX_CLIPS_PER_SMALL_CREATOR_PER_CYCLE,discovery_window_days:7,
+  game_id:gameId,discovery_mode:"global_game_clips"
  };
 }
 function makeEditorialPackage(source){const originalTitle=String(source.title||"GTA VI Moment").trim(),clean=originalTitle.replace(/\s+/g," ").slice(0,110),t=clean.toLowerCase();let angle="moment",hook="This GTA 6 moment deserves a closer look.",narration="The title points to an interesting GTA 6 moment. Watch the sequence closely, notice the details, and decide what stands out most to you.",captions=["A GTA 6 MOMENT WORTH WATCHING","LOOK CLOSELY","WHAT STOOD OUT TO YOU?"],question="What would you have noticed first?";
